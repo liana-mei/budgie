@@ -76,7 +76,9 @@ DIGITS = re.compile(r"(?<![\w.])\d(?:[ -]?\d){12,}(?!\w)")
 TEST_CARDS = {"4242424242424242", "4111111111111111"}
 MANIFEST = re.compile(r"(^|/)(Package(@[^/]*)?\.swift|project\.pbxproj)$")
 CHECKOUTS = Path(".build/release/SourcePackages/checkouts")
-IGNORED_OK = re.compile(r"(^|/)(\.build/|DerivedData/|xcuserdata/|__pycache__/|\.DS_Store$)|^\.claude/settings\.local\.json$")
+# Only places Xcode never compiles. It builds every Swift file in the app folders, even one Git ignores.
+IGNORED_OK = re.compile(r"^(\.build/|DerivedData/|Budgie\.xcodeproj/(.*/)?xcuserdata/|tools/__pycache__/)|(^|/)\.DS_Store$|"
+                        r"^\.claude/settings\.local\.json$")
 INVENTORY = {
     "network": r"URLSession|URLRequest|NWConnection|NWListener|CFNetwork|CFStream|WKWebView|WebSocket|ASWebAuthentication|contentsOf:|AsyncImage|nw_connection|\bsocket\(|https?://|import Network|network\.(client|server)",
     "logging": r"\bprint\(|debugPrint\(|\bdump\(|NSLog|os_log|\bLogger\(|\blog(ger)?\.(\w+)\(|OSLog|fatalError\(|preconditionFailure\(|assertionFailure\(|MetricKit|Sentry|Crashlytics|privacy:\s*\.public",

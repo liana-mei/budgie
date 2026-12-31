@@ -15,3 +15,4 @@ jobs:
           # Branches are checked from main, so a rewritten branch still has a valid starting point.
           RANGE: ${{ github.ref == 'refs/heads/main' && github.event.before && !startsWith(github.event.before, '0000000') && format('{0}..HEAD', github.event.before) || 'origin/main..HEAD' }}
       - run: python3 tools/test_guard.py
+      - run: python3 tools/test_project.py

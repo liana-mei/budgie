@@ -1,0 +1,5 @@
+// The fake-data app. It must never share an app ID or storage with Budgie.
+PRODUCT_NAME = Budgie Dev
+PRODUCT_BUNDLE_IDENTIFIER = io.github.liana-mei.budgie.dev
+CODE_SIGN_ENTITLEMENTS = BudgieDev/BudgieDev.entitlements
+INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.finance
