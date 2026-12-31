@@ -30,7 +30,7 @@ Update this file in the same pull request as the work. The spec says what each s
 
 ## Known backup and export cases still open
 
-All are rare or small. Only the first one under "Open" can lose a backup.
+All are rare or small. None deletes a backup.
 
 Left as is by choice:
 
@@ -38,7 +38,7 @@ Left as is by choice:
 
 Open:
 
-- **Backups folder can't be listed, but can be written to.** A second restore on the same day can overwrite the copy made before the first. The app also says there are no backups, and doesn't notice misdated ones. Fix before real data goes in: treat a failed listing as an error, and never write over a before-restore copy.
+- **Backups folder can't be read.** The app warns that backing up failed and won't restore over the current data, but the list in Settings still says there are no backups.
 - **Clock was ahead, app not used.** If nobody opens or changes anything between the clock being corrected and the misdated day arriving, that backup counts as the day's own and no new one is made. The date alone can't reveal this.
 - **Clock was ahead, renaming fails.** If the misdated backup can't be renamed until its day arrives, the warning clears and that day is skipped.
 - **Clock was behind.** Every daily backup dated after the wrong date is renamed as possibly misdated. They are kept forever and don't count towards the 30. Flying west across midnight can do this to one backup.
