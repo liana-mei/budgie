@@ -21,10 +21,29 @@ Update this file in the same pull request as the work. The spec says what each s
 - Only Budgie Dev may open and save files you pick. Give Budgie the same permission when it gets export and restore.
 - For step 1.4: the plain CSV export with its warning, and the reminder to keep an encrypted export elsewhere.
 - For step 1.4: if the ledger is missing and there is no backup or export to restore, the app has no way to start over. Add one that asks first and keeps the old files.
-- Known, and left as is by choice: restoring into an empty app doesn't make a backup until the next change or launch.
 - Budgie doesn't link Core or Storage yet. It will once it has something to show.
 - Merging accounts or categories isn't built yet. It needs storage first.
 - Adding a transaction dated before a tracking account's last balance update shifts the balance after it. Step 1.6 should handle this along with stored statement balances.
 - Both apps are left out of test builds on purpose. Xcode gives an app built for testing permission to read the whole disk.
 - For Phase 2: a tracking account can pay for something in an ordinary spending category, such as interest on a loan. No budget cash moves, so the budget math must leave these out.
 - For Phase 6: the spec keeps and flags a transaction that one device deletes while another edits it. Nothing flags that yet.
+
+## Known backup and export cases still open
+
+All are rare or small. Only the first one under "Open" can lose a backup.
+
+Left as is by choice:
+
+- Restoring into an empty app doesn't make a backup until the next change or launch. If the ledger file is lost before then and no backup was ever made, the app opens empty with no warning.
+
+Open:
+
+- **Backups folder can't be listed, but can be written to.** A second restore on the same day can overwrite the copy made before the first. The app also says there are no backups, and doesn't notice misdated ones. Fix before real data goes in: treat a failed listing as an error, and never write over a before-restore copy.
+- **Clock was ahead, app not used.** If nobody opens or changes anything between the clock being corrected and the misdated day arriving, that backup counts as the day's own and no new one is made. The date alone can't reveal this.
+- **Clock was ahead, renaming fails.** If the misdated backup can't be renamed until its day arrives, the warning clears and that day is skipped.
+- **Clock was behind.** Every daily backup dated after the wrong date is renamed as possibly misdated. They are kept forever and don't count towards the 30. Flying west across midnight can do this to one backup.
+- **Backups folder copied without its file dates.** The list shows when the files were copied, not when they were made. The right day is still in each file name. Fix before real data goes in.
+- **Two backups made in the same minute for the same reason** look the same in the list, because it doesn't show seconds.
+- **VoiceOver** reads a backup's time on its Restore button, but not its reason.
+- **Ledger names in export file names.** Handle blank or very long names, line breaks and a leading dot before ledgers can be named.
+- **A few tests** use made-up dates in 2000, one of them to test a leap day. The spec says fake dates should be in 2001.
