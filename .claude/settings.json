@@ -1,0 +1,39 @@
+{
+  "attribution": {
+    "sessionUrl": false
+  },
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "deny": [
+      "Read(~/Downloads/**)",
+      "Read(~/Library/Containers/**)",
+      "Read(~/Library/Group Containers/**)",
+      "Read(~/Library/Mobile Documents/**)",
+      "Read(~/Library/Logs/**)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -C \"$CLAUDE_PROJECT_DIR\" config core.hooksPath .githooks"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/guard.py\" hook",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
