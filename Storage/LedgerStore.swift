@@ -74,20 +74,26 @@ public final class LedgerStore {
     /// so an app left open overnight still gets one.
     private func backUpIfNeeded() {
         let day = today()
+        // If one can't be renamed, the backup for its day would be skipped later, so say so.
+        let problem: StorageError? = Backup.setAsideFuture(in: folder, asOf: day) ? nil : .cannotBackUp
         let backup = Backup.daily(day, in: folder)
         let exists = FileManager.default.fileExists(atPath: backup.file.path)
-        guard ledger != Ledger(), !(exists && backedUp == day) else { return }
+        guard ledger != Ledger() else { return }
+        if exists, backedUp == day {
+            backupProblem = problem
+            return
+        }
         // One that can't be read is no backup, so it is made again.
         if exists, (try? backup.ledger()) != nil {
             backedUp = day
-            backupProblem = nil
+            backupProblem = problem
             return
         }
         do {
             try backup.write(database.contents(), holding: ledger)
             Backup.removeOld(in: folder, asOf: day)
             backedUp = day
-            backupProblem = nil
+            backupProblem = problem
         } catch { backupProblem = .cannotBackUp }
     }
 

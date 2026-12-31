@@ -391,8 +391,63 @@ final class LedgerStoreTests: XCTestCase {
         try backUp(1...31, 2001)
         let titles = store.backups.map(\.day)
         XCTAssertEqual(titles.filter { $0.hasPrefix("2001") }.count, 30)
-        XCTAssertEqual(titles.filter { $0.hasPrefix("2002") }.count, 30, "Left alone")
+        XCTAssertEqual(titles.filter { $0.hasPrefix("2002") }.count, 30, "Kept")
         XCTAssertNil(store.backupProblem)
+    }
+
+    func testADayStillGetsItsBackupAfterAWrongClock() throws {
+        try save(fake())
+        var early = Ledger(), late = Ledger()
+        do {
+            let store = try open()
+            // The clock is ahead, then corrected.
+            day = CalendarDay("2001-03-10")!
+            try store.change { _ in }
+            early = store.ledger
+            day = CalendarDay("2001-03-01")!
+            try store.change { try $0.add(BudgetCategory(name: "Fake Category")) }
+            late = store.ledger
+        }
+        // The real day arrives.
+        day = CalendarDay("2001-03-10")!
+        let store = try open()
+        let made = store.backups.filter { $0.day == "2001-03-10" }
+        XCTAssertEqual(made.map(\.reason), ["Daily", "Daily, but the date may be wrong"])
+        XCTAssertTrue(try made[0].ledger() == late)
+        XCTAssertTrue(try made[1].ledger() == early, "The old one is kept")
+        XCTAssertNil(store.backupProblem)
+        try store.restore(made[1])
+        XCTAssertTrue(store.ledger == early)
+    }
+
+    func testAWrongClockIsHandledWhileTheAppStaysOpen() throws {
+        try save(fake())
+        let store = try open()
+        for text in ["2001-03-10", "2001-03-01", "2001-03-10"] {
+            day = CalendarDay(text)!
+            try store.change { _ in }
+        }
+        XCTAssertEqual(store.backups.filter { $0.day == "2001-03-10" }.count, 2)
+    }
+
+    func testABackupThatCannotBeRenamedIsReported() throws {
+        try save(fake())
+        let store = try open()
+        day = CalendarDay("2001-03-10")!
+        try store.change { _ in }
+        day = CalendarDay("2001-03-01")!
+        try store.change { _ in }
+        XCTAssertNil(store.backupProblem)
+        // Today's backup is already good, so only the renaming can fail.
+        let backups = folder.appending(path: "Backups")
+        try Data().write(to: Backup.daily(CalendarDay("2001-03-20")!, in: folder).file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: backups.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backups.path) }
+        try store.change { _ in }
+        XCTAssertEqual(store.backupProblem, .cannotBackUp)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backups.path)
+        try store.change { _ in }
+        XCTAssertNil(store.backupProblem, "Cleared once it works")
     }
 
     func testAnUnreadableDailyBackupIsMadeAgain() throws {

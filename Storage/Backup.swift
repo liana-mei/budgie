@@ -7,6 +7,7 @@ public struct Backup: Identifiable, Hashable, Sendable {
     static let beforeRestoreKept = 5
     private static let beforeRestorePrefix = "before-restore-"
     private static let beforeUpgradePrefix = "before-upgrade-"
+    private static let otherClockPrefix = "other-clock-"
 
     let file: URL
     private var name: String { file.deletingPathExtension().lastPathComponent }
@@ -15,7 +16,10 @@ public struct Backup: Identifiable, Hashable, Sendable {
     public var isDaily: Bool { CalendarDay(name) != nil }
     /// Why it was made.
     public var reason: String {
-        if isDaily { "Daily" } else { name.hasPrefix(Self.beforeUpgradePrefix) ? "Before an upgrade" : "Before a restore" }
+        if isDaily { "Daily" }
+        else if name.hasPrefix(Self.beforeUpgradePrefix) { "Before an upgrade" }
+        else if name.hasPrefix(Self.otherClockPrefix) { "Daily, but the date may be wrong" }
+        else { "Before a restore" }
     }
     /// The day it was made for, like 2001-01-31.
     public var day: String { String(name.suffix(10)) }
@@ -32,6 +36,18 @@ public struct Backup: Identifiable, Hashable, Sendable {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder(in: storage), includingPropertiesForKeys: nil)) ?? []
         let backups = files.filter { $0.pathExtension == "sqlite" }.map(Backup.init).sorted { $0.name > $1.name }
         return backups.filter(\.isDaily) + backups.filter(\.isBeforeRestore) + backups.filter { $0.name.hasPrefix(beforeUpgradePrefix) }
+            + backups.filter { $0.name.hasPrefix(otherClockPrefix) }
+    }
+
+    /// A daily backup dated after today was made when the Mac's clock was different. It gives up its name, so the
+    /// real day still gets a backup when it comes. Nothing is deleted. Returns false if one couldn't be renamed.
+    static func setAsideFuture(in storage: URL, asOf today: CalendarDay) -> Bool {
+        var worked = true
+        for backup in all(in: storage) where backup.isDaily && backup.name > today.text {
+            let new = folder(in: storage).appending(path: "\(otherClockPrefix)\(UUID().uuidString)-\(backup.day).sqlite")
+            do { try FileManager.default.moveItem(at: backup.file, to: new) } catch { worked = false }
+        }
+        return worked
     }
 
     /// Whether a copy from before an upgrade already holds exactly this. An upgrade that keeps failing
@@ -83,8 +99,8 @@ public struct Backup: Identifiable, Hashable, Sendable {
         return try Schema.load(database)
     }
 
-    /// Only called after a new backup has been made and checked. Backups dated after today come from a time
-    /// when the Mac's clock was wrong. They are left alone and don't count, so they can't push out good ones.
+    /// Only called after a new backup has been made and checked. Backups dated after today don't count,
+    /// so they can't push out good ones.
     static func removeOld(in storage: URL, asOf today: CalendarDay) {
         let backups = all(in: storage)
         let old = backups.filter { $0.isDaily && $0.name <= today.text }.dropFirst(dailyKept) + backups.filter(\.isBeforeRestore).dropFirst(beforeRestoreKept)
