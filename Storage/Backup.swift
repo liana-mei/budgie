@@ -1,0 +1,81 @@
+import BudgieCore
+import Foundation
+
+/// A copy of the database inside the app's own protected storage.
+public struct Backup: Identifiable, Hashable, Sendable {
+    static let dailyKept = 30
+    static let beforeRestoreKept = 5
+    private static let beforeRestorePrefix = "before-restore-"
+
+    let file: URL
+    private var name: String { file.deletingPathExtension().lastPathComponent }
+
+    public var id: String { name }
+    public var isDaily: Bool { CalendarDay(name) != nil }
+    /// A date, with no data from the ledger.
+    public var title: String { isDaily ? name : "Before a restore, \(name.suffix(10))" }
+
+    static func folder(in storage: URL) -> URL { storage.appending(path: "Backups", directoryHint: .isDirectory) }
+
+    /// Newest first, daily ones before the others.
+    static func all(in storage: URL) -> [Backup] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder(in: storage), includingPropertiesForKeys: nil)) ?? []
+        let backups = files.filter { $0.pathExtension == "sqlite" }.map(Backup.init).sorted { $0.name > $1.name }
+        return backups.filter(\.isDaily) + backups.filter { $0.name.hasPrefix(beforeRestorePrefix) }
+    }
+
+    static func daily(_ day: CalendarDay, in storage: URL) -> Backup {
+        Backup(file: folder(in: storage).appending(path: "\(day.text).sqlite"))
+    }
+
+    /// Numbered, so two restores on one day keep both copies.
+    static func beforeRestore(_ day: CalendarDay, in storage: URL) -> Backup {
+        let last = all(in: storage).filter { !$0.isDaily }.compactMap { Int($0.name.dropFirst(beforeRestorePrefix.count).prefix(6)) }.max() ?? 0
+        let number = String(last + 1)
+        let padded = String(repeating: "0", count: max(0, 6 - number.count)) + number
+        return Backup(file: folder(in: storage).appending(path: "\(beforeRestorePrefix)\(padded)-\(day.text).sqlite"))
+    }
+
+    /// Checks that the copy holds exactly this ledger before and after it reaches the disk.
+    func write(_ contents: Data, holding ledger: Ledger) throws(StorageError) {
+        do {
+            guard try Self.ledger(in: contents) == ledger else { throw StorageError.cannotBackUp }
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try contents.write(to: file, options: .atomic)
+            guard try Data(contentsOf: file) == contents else {
+                try? FileManager.default.removeItem(at: file)
+                throw StorageError.cannotBackUp
+            }
+        } catch { throw .cannotBackUp }
+    }
+
+    func ledger() throws(StorageError) -> Ledger {
+        guard let contents = try? Data(contentsOf: file) else { throw .cannotReadFile }
+        return try Self.ledger(in: contents)
+    }
+
+    static func ledger(in contents: Data) throws(StorageError) -> Ledger {
+        let database = try Database(contents: contents)
+        try Schema.prepare(database)
+        return try Schema.load(database)
+    }
+
+    /// Only called after a new backup has been made and checked. That one always stays, even if the
+    /// Mac's clock was wrong and older backups have later dates.
+    static func removeOld(in storage: URL, keeping new: Backup) {
+        let backups = all(in: storage)
+        let old = backups.filter(\.isDaily).dropFirst(dailyKept) + backups.filter { !$0.isDaily }.dropFirst(beforeRestoreKept)
+        for backup in old where backup.id != new.id { try? FileManager.default.removeItem(at: backup.file) }
+    }
+}
+
+extension CalendarDay {
+    /// Today where you are, always on the ordinary calendar.
+    public static func today(_ now: Date = .now, in zone: TimeZone = .current) -> CalendarDay {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let parts = calendar.dateComponents([.year, .month, .day], from: now)
+        return CalendarDay(year: parts.year!, month: parts.month!, day: parts.day!)!
+    }
+}

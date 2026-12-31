@@ -35,16 +35,17 @@ public struct LedgerTransaction: Identifiable, Hashable, Sendable, Redacted {
     public var memo: String
     public private(set) var lines: [Line]
     /// Deleting only sets this mark, so it can be undone.
-    public internal(set) var isDeleted = false
+    public internal(set) var isDeleted: Bool
 
     public init(id: RecordID<LedgerTransaction> = .init(), date: CalendarDay, payee: String, memo: String = "",
-                lines: [Line]) throws(LedgerError) {
+                lines: [Line], isDeleted: Bool = false) throws(LedgerError) {
         try Self.check(lines)
         self.id = id
         self.date = date
         self.payee = payee
         self.memo = memo
         self.lines = lines
+        self.isDeleted = isDeleted
     }
 
     public mutating func setLines(_ new: [Line]) throws(LedgerError) {

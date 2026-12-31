@@ -1,0 +1,151 @@
+import BudgieCore
+import Foundation
+
+/// How a ledger is laid out in the database, following the sync rules in docs/spec.md:
+/// every record has one globally unique ID, nothing else must be unique, and balances aren't stored.
+enum Schema {
+    /// Marks the file as Budgie's.
+    private static let applicationID = 0x42444745
+
+    /// Each entry moves the database up one version. Only ever add to the end, and only add tables or
+    /// columns. Never change, rename or remove what is here.
+    private static let versions = [
+        """
+        CREATE TABLE accounts (
+            id TEXT PRIMARY KEY NOT NULL,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            isArchived INTEGER NOT NULL
+        ) STRICT;
+        CREATE TABLE categories (
+            id TEXT PRIMARY KEY NOT NULL,
+            name TEXT NOT NULL,
+            isIncome INTEGER NOT NULL,
+            isArchived INTEGER NOT NULL
+        ) STRICT;
+        CREATE TABLE transactions (
+            id TEXT PRIMARY KEY NOT NULL,
+            date TEXT NOT NULL,
+            payee TEXT NOT NULL,
+            memo TEXT NOT NULL,
+            lines TEXT NOT NULL,
+            isDeleted INTEGER NOT NULL
+        ) STRICT;
+        """,
+    ]
+
+    /// Checks the file is sound and one of ours, then brings it up to date.
+    static func prepare(_ database: Database) throws(StorageError) {
+        guard try database.rows("PRAGMA integrity_check") == [[.text("ok")]] else { throw .damaged }
+        let version = try number(database, "PRAGMA user_version")
+        let tables = try number(database, "SELECT count(*) FROM sqlite_schema")
+        let owner = try number(database, "PRAGMA application_id")
+        guard owner == applicationID || (owner == 0 && version == 0 && tables == 0) else { throw .damaged }
+        guard version <= versions.count else { throw .newerVersion }
+        guard version >= 0, version < versions.count else { return }
+        try database.atomically { () throws(StorageError) in
+            for sql in versions[version...] { try database.execute(sql) }
+            try database.execute("PRAGMA application_id = \(applicationID)")
+            try database.execute("PRAGMA user_version = \(versions.count)")
+        }
+    }
+
+    private static func number(_ database: Database, _ sql: String) throws(StorageError) -> Int {
+        guard let value = try database.rows(sql).first?.first?.integer else { throw .damaged }
+        return value
+    }
+
+    // MARK: Saving
+
+    /// Writes only the records that differ. The ledger never removes one, so there is nothing to delete.
+    static func save(_ new: Ledger, over old: Ledger, in database: Database) throws(StorageError) {
+        for account in new.accounts.values where old.accounts[account.id] != account {
+            try database.rows("INSERT OR REPLACE INTO accounts (id, name, kind, isArchived) VALUES (?, ?, ?, ?)", [
+                .text(account.id.uuid.uuidString), .text(account.name), .text(account.kind.rawValue), .flag(account.isArchived),
+            ])
+        }
+        for category in new.categories.values where !category.isBuiltIn && old.categories[category.id] != category {
+            try database.rows("INSERT OR REPLACE INTO categories (id, name, isIncome, isArchived) VALUES (?, ?, ?, ?)", [
+                .text(category.id.uuid.uuidString), .text(category.name), .flag(category.kind == .income), .flag(category.isArchived),
+            ])
+        }
+        for entry in new.transactions.values where old.transactions[entry.id] != entry {
+            try database.rows("INSERT OR REPLACE INTO transactions (id, date, payee, memo, lines, isDeleted) VALUES (?, ?, ?, ?, ?, ?)", [
+                .text(entry.id.uuid.uuidString), .text(entry.date.text), .text(entry.payee), .text(entry.memo),
+                .text(try encode(entry.lines)), .flag(entry.isDeleted),
+            ])
+        }
+    }
+
+    static func replaceEverything(with new: Ledger, in database: Database) throws(StorageError) {
+        for table in ["accounts", "categories", "transactions"] { try database.execute("DELETE FROM \(table)") }
+        try save(new, over: Ledger(), in: database)
+    }
+
+    // MARK: Loading
+
+    /// Anything unexpected means the data is damaged. It is never skipped or guessed at.
+    static func load(_ database: Database) throws(StorageError) -> Ledger {
+        var accounts: [Account] = []
+        for row in try database.rows("SELECT id, name, kind, isArchived FROM accounts") {
+            guard let id = row[0].uuid, let name = row[1].text, let kind = row[2].text.flatMap(Account.Kind.init),
+                  let isArchived = row[3].flag else { throw .damaged }
+            accounts.append(Account(id: .init(id), name: name, kind: kind, isArchived: isArchived))
+        }
+        var categories: [BudgetCategory] = []
+        for row in try database.rows("SELECT id, name, isIncome, isArchived FROM categories") {
+            guard let id = row[0].uuid, let name = row[1].text, let isIncome = row[2].flag,
+                  let isArchived = row[3].flag else { throw .damaged }
+            categories.append(BudgetCategory(id: .init(id), name: name, isIncome: isIncome, isArchived: isArchived))
+        }
+        var transactions: [LedgerTransaction] = []
+        for row in try database.rows("SELECT id, date, payee, memo, lines, isDeleted FROM transactions") {
+            guard let id = row[0].uuid, let date = row[1].text.flatMap({ CalendarDay($0) }), let payee = row[2].text,
+                  let memo = row[3].text, let lines = row[4].text, let isDeleted = row[5].flag else { throw .damaged }
+            do {
+                transactions.append(try LedgerTransaction(id: .init(id), date: date, payee: payee, memo: memo,
+                                                          lines: decode(lines), isDeleted: isDeleted))
+            } catch { throw .damaged }
+        }
+        do {
+            return try Ledger(accounts: accounts, categories: categories, transactions: transactions)
+        } catch { throw .damaged }
+    }
+
+    // MARK: Lines. All of a transaction's lines are one field, so a sync can never mix two versions of a split.
+
+    private struct SavedLine: Codable {
+        var account: UUID?
+        var category: UUID?
+        var cents: Int
+    }
+
+    private static func encode(_ lines: [Line]) throws(StorageError) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let saved = lines.map { SavedLine(account: $0.account?.uuid, category: $0.category?.uuid, cents: $0.amount.cents) }
+        guard let data = try? encoder.encode(saved) else { throw .cannotSave }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private static func decode(_ text: String) throws(StorageError) -> [Line] {
+        guard let saved = try? JSONDecoder().decode([SavedLine].self, from: Data(text.utf8)) else { throw .damaged }
+        var lines: [Line] = []
+        for line in saved {
+            let amount = Money(cents: line.cents)
+            switch (line.account, line.category) {
+            case (let account?, let category?): lines.append(.both(.init(account), .init(category), amount))
+            case (let account?, nil): lines.append(.account(.init(account), amount))
+            case (nil, let category?): lines.append(.category(.init(category), amount))
+            case (nil, nil): throw .damaged
+            }
+        }
+        return lines
+    }
+}
+
+extension Database.Value {
+    fileprivate static func flag(_ value: Bool) -> Self { .integer(value ? 1 : 0) }
+    fileprivate var flag: Bool? { [0: false, 1: true][integer ?? -1] }
+    fileprivate var uuid: UUID? { text.flatMap(UUID.init(uuidString:)) }
+}

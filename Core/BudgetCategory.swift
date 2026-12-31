@@ -12,16 +12,18 @@ public struct BudgetCategory: Identifiable, Hashable, Sendable, Redacted {
     public let id: RecordID<BudgetCategory>
     public var name: String
     public let kind: Kind
-    public internal(set) var isArchived = false
+    public internal(set) var isArchived: Bool
 
-    public init(id: RecordID<BudgetCategory> = .init(), name: String, isIncome: Bool = false) {
-        self.init(id: id, name: name, kind: isIncome ? .income : .spending)
+    public init(id: RecordID<BudgetCategory> = .init(), name: String, isIncome: Bool = false,
+                isArchived: Bool = false) {
+        self.init(id: id, name: name, kind: isIncome ? .income : .spending, isArchived: isArchived)
     }
 
-    private init(id: RecordID<BudgetCategory>, name: String, kind: Kind) {
+    private init(id: RecordID<BudgetCategory>, name: String, kind: Kind, isArchived: Bool = false) {
         self.id = id
         self.name = name
         self.kind = kind
+        self.isArchived = isArchived
     }
 
     public var isBuiltIn: Bool { kind == .openingBalance || kind == .marketChange }

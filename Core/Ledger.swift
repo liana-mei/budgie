@@ -9,6 +9,19 @@ public struct Ledger: Equatable, Sendable, Redacted {
         categories = [BudgetCategory.openingBalance, .marketChange].reduce(into: [:]) { $0[$1.id] = $1 }
     }
 
+    /// Rebuilds a saved ledger, checking every rule again. Built-in categories are added, not passed in.
+    public init(accounts: [Account], categories: [BudgetCategory], transactions: [LedgerTransaction]) throws(LedgerError) {
+        self.init()
+        for account in accounts { try add(account) }
+        for category in categories { try add(category) }
+        for transaction in transactions {
+            guard self.transactions[transaction.id] == nil else { throw .idAlreadyUsed }
+            // Old transactions may use archived accounts and categories.
+            try check(transaction, replacing: transaction)
+            self.transactions[transaction.id] = transaction
+        }
+    }
+
     // MARK: Accounts and categories. They are archived, never deleted, so old transactions still point somewhere.
 
     public mutating func add(_ account: Account) throws(LedgerError) {

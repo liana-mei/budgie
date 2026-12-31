@@ -1,0 +1,132 @@
+import BudgieCore
+import BudgieStorage
+import SwiftUI
+
+/// A plain look at the saved fake ledger. The themed account list and register replace it in step 1.4.
+struct FakeLedgerView: View {
+    @ObservedObject var model: FakeLedgerModel
+
+    var body: some View {
+        Group {
+            if let problem = model.openingProblem {
+                ContentUnavailableView {
+                    Label("Can't Open the Fake Ledger", systemImage: "externaldrive.badge.exclamationmark")
+                } description: {
+                    Text(problem.message)
+                } actions: {
+                    // Any other problem means the data is fine, so restoring over it would only lose changes.
+                    if problem.canRecover {
+                        backupMenu
+                        Button("Restore from Export…") { model.chooseExportToRestore() }
+                    }
+                }
+            } else {
+                ledger
+            }
+        }
+        .frame(minWidth: 900, minHeight: 420)
+        .sheet(item: $model.askingPassphrase) { PassphraseSheet(model: model, isExport: $0.isExport) }
+        .confirmationDialog("Restore this backup?", isPresented: isPresent($model.backupToRestore), presenting: model.backupToRestore) { backup in
+            Button("Restore") { model.restore(.backup(backup)) }
+        } message: { backup in
+            Text("\(backup.title). \(model.restoreWarning)")
+        }
+        .alert("Budgie Dev", isPresented: isPresent($model.notice), presenting: model.notice) { _ in } message: { Text($0) }
+    }
+
+    private var ledger: some View {
+        NavigationSplitView {
+            List {
+                Section("Balances") {
+                    ForEach(model.accounts) { balance($0.name, $0.balance) }
+                }
+                Section { balance("Net worth", model.netWorth) }
+            }
+            .navigationSplitViewColumnWidth(min: 220, ideal: 240)
+        } detail: {
+            Table(model.rows) {
+                TableColumn("Date", value: \.date)
+                TableColumn("Account", value: \.account)
+                TableColumn("Payee", value: \.payee)
+                TableColumn("Category", value: \.category)
+                TableColumn("Amount") { row in
+                    amount(row.amount).frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+            .safeAreaInset(edge: .top) {
+                Label("Fake data only. Never put real data in this app.", systemImage: "testtube.2")
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(.bar)
+            }
+        }
+        .toolbar {
+            Button("Add Fake Purchase", systemImage: "plus") { model.addPurchase() }
+            backupMenu
+            Menu("Encrypted Export", systemImage: "lock.doc") {
+                Button("Export…") { model.ask(.export) }
+                Button("Restore from Export…") { model.chooseExportToRestore() }
+            }
+        }
+    }
+
+    private var backupMenu: some View {
+        Menu("Restore a Backup", systemImage: "clock.arrow.circlepath") {
+            ForEach(model.backups) { backup in
+                Button(backup.title) { model.backupToRestore = backup }
+            }
+        }
+        .disabled(model.backups.isEmpty)
+    }
+
+    private func isPresent<Value>(_ value: Binding<Value?>) -> Binding<Bool> {
+        Binding { value.wrappedValue != nil } set: { if !$0 { value.wrappedValue = nil } }
+    }
+
+    private func balance(_ name: String, _ money: Money) -> some View {
+        LabeledContent(name) { amount(money) }
+    }
+
+    private func amount(_ money: Money) -> some View {
+        Text(Self.dollars(money)).monospacedDigit()
+    }
+
+    /// Works on whole cents, so nothing is ever rounded.
+    static func dollars(_ money: Money) -> String {
+        let size = money.cents.magnitude
+        let fraction = size % 100
+        return "\(money.cents < 0 ? "−" : "")$\((size / 100).formatted(.number.locale(Locale(identifier: "en_US")))).\(fraction < 10 ? "0" : "")\(fraction)"
+    }
+}
+
+/// Asks for a passphrase. It is used once and never saved.
+private struct PassphraseSheet: View {
+    @ObservedObject var model: FakeLedgerModel
+    let isExport: Bool
+
+    private var canContinue: Bool {
+        isExport ? model.passphrase.count >= EncryptedExport.shortestPassphrase && model.passphrase == model.repeated
+            : !model.passphrase.isEmpty
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                SecureField("Passphrase", text: $model.passphrase)
+                if isExport { SecureField("Repeat it", text: $model.repeated) }
+            } footer: {
+                Text(isExport
+                    ? "Use at least \(EncryptedExport.shortestPassphrase) characters. It isn't saved anywhere. If you forget it, the export can't be opened."
+                    : model.restoreWarning)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 420)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.stopAsking() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(isExport ? "Export" : "Restore") { model.passphraseEntered() }.disabled(!canContinue)
+            }
+        }
+    }
+}

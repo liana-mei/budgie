@@ -35,12 +35,15 @@ class Separation(unittest.TestCase):
         self.assertIn("Startup.storage(for: .budgie)", (ROOT / "Budgie/BudgieApp.swift").read_text())
         self.assertIn("Startup.storage(for: .budgieDev)", (ROOT / "BudgieDev/BudgieDevApp.swift").read_text())
 
-    def test_only_permission_is_the_sandbox(self):
+    def test_permissions(self):
         """A new permission must be added here on purpose. Neither app may share storage with the other."""
-        for n in ("Budgie", "BudgieDev"):
+        sandbox = {"com.apple.security.app-sandbox": True}
+        # Only files the person picks in a macOS file window, for encrypted export and restore.
+        picked = {"com.apple.security.files.user-selected.read-write": True}
+        for n, expected in (("Budgie", sandbox), ("BudgieDev", sandbox | picked)):
             path = config(n)["CODE_SIGN_ENTITLEMENTS"]
             self.assertEqual(path, f"{n}/{n}.entitlements")
-            self.assertEqual(plistlib.loads((ROOT / path).read_bytes()), {"com.apple.security.app-sandbox": True})
+            self.assertEqual(plistlib.loads((ROOT / path).read_bytes()), expected)
 
     def test_test_builds_leave_the_app_out(self):
         """Xcode gives an app built for testing extra permissions, including reading the whole disk."""
@@ -67,7 +70,7 @@ class Separation(unittest.TestCase):
     def test_settings_live_only_in_config_files(self):
         """Settings in the project file would override Config and slip past the checks above."""
         found = objects("XCBuildConfiguration")
-        self.assertEqual(len(found), 10)
+        self.assertEqual(len(found), 12)
         for c in found:
             self.assertRegex(c, r"buildSettings = \{\s*\};")
 
