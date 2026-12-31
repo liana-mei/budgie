@@ -33,11 +33,18 @@ final class ScreensTests: XCTestCase {
         for missed in ["rent", "cafe rent", "99"] { XCTAssertFalse(row.matches(missed), missed) }
     }
 
-    func testTheLedgerFontLinesUp() throws {
+    /// Checks the font on this Mac, or the one that stands in for it.
+    func testTheLedgerFontLinesUp() {
         guard case .named(let name) = Theme().ledgerFace else { return XCTFail("Name a font with equal-width digits") }
-        let font = try XCTUnwrap(NSFont(name: name, size: 14), "Must come with macOS")
+        let installed = Theme.isInstalled(name) ? NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: name]), size: 13) : nil
+        let font = installed ?? .monospacedSystemFont(ofSize: 13, weight: .regular)
         let widths = Set("0123456789".map { NSAttributedString(string: String($0), attributes: [.font: font]).size().width })
         XCTAssertEqual(widths.count, 1)
+    }
+
+    func testAMissingFontIsNoticed() {
+        XCTAssertTrue(Theme.isInstalled("Menlo"))
+        XCTAssertFalse(Theme.isInstalled("Fake Font"))
     }
 
     /// Small text needs a contrast of 4.5 to be easy to read.

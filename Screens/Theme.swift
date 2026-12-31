@@ -5,8 +5,12 @@ import SwiftUI
 struct Theme: Sendable {
     enum Typeface: Hashable, Sendable {
         case sans, serif
-        /// A font that comes with macOS, by name.
+        /// A font installed on this Mac, by family name. If it's missing, macOS's own monospaced font stands in.
         case named(String)
+    }
+
+    static func isInstalled(_ family: String) -> Bool {
+        NSFontManager.shared.availableMembers(ofFontFamily: family)?.isEmpty == false
     }
 
     /// One color for light mode and one for dark, written like 0x1F5FA8.
@@ -16,10 +20,10 @@ struct Theme: Sendable {
     }
 
     var baseSize: CGFloat = 13
-    var navigationFace = Typeface.serif
-    var headerFace = Typeface.sans
+    var navigationFace = Typeface.named("Azeret Mono")
+    var headerFace = Typeface.named("Azeret Mono")
     /// Its digits must be equally wide, so columns line up.
-    var ledgerFace = Typeface.named("Courier New")
+    var ledgerFace = Typeface.named("Azeret Mono")
 
     var textShade = Shade(light: 0x26282B, dark: 0xE6E7E9)
     var quietShade = Shade(light: 0x62666C, dark: 0xA3A7AD)
@@ -30,11 +34,11 @@ struct Theme: Sendable {
 
     // MARK: What screens use
 
-    var navigation: Font { font(navigationFace, baseSize + 1) }
+    var navigation: Font { font(navigationFace, baseSize) }
     var navigationHeading: Font { font(navigationFace, baseSize - 1).weight(.semibold) }
     var title: Font { font(headerFace, baseSize + 9).weight(.semibold) }
     var body: Font { font(headerFace, baseSize) }
-    var ledger: Font { font(ledgerFace, baseSize + 1) }
+    var ledger: Font { font(ledgerFace, baseSize) }
     var ledgerTotal: Font { font(ledgerFace, baseSize + 5).weight(.bold) }
 
     var text: Color { color(textShade) }
@@ -54,7 +58,7 @@ struct Theme: Sendable {
         switch face {
         case .sans: .system(size: size)
         case .serif: .system(size: size, design: .serif)
-        case .named(let name): .custom(name, size: size)
+        case .named(let name): Self.isInstalled(name) ? .custom(name, size: size) : .system(size: size, design: .monospaced)
         }
     }
 

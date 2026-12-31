@@ -151,7 +151,7 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 - You type straight into a row of the register. Tab moves between fields, and Tab from the last one saves the row and starts the next.
 - Amounts have Outflow and Inflow columns. A display setting switches to one column with plus and minus.
 - The category field suggests existing categories as you type, with "+ New Category" last. That opens a panel on the right to set where the category is nested and its color, then returns you to the row.
-- A Categories page in Settings renames, reorders, colors and nests categories. How many levels they can nest is still to be decided.
+- A Categories page in Settings renames, reorders, colors and nests categories. Nesting has no fixed limit. Phase 2 decides which levels can hold budget money.
 
 ### Reconciliation
 
@@ -335,7 +335,7 @@ With balances only, net worth is accurate only on dates you entered a balance. T
 
 All styling comes from one theme file: base font size, navigation, header and ledger fonts, and core colors for light and dark. Screens can't set their own fonts or colors, and a build check enforces that.
 
-- The starting look is a serif for navigation, a sans serif for headers and a monospaced serif for the ledger. Colors are greys, with blue for money in and orange for money out.
+- The starting font is Azeret Mono everywhere. It's a free font you install on the Mac. If it's missing, macOS's own monospaced font stands in. Colors are greys, with blue for money in and orange for money out.
 - The ledger font must have equal-width digits so columns line up.
 - You edit the theme in Settings with a live preview, and can import or export it.
 - Theme files hold no financial data, so they can live in git.
@@ -376,8 +376,8 @@ Build in small steps, each its own pull request with tests:
 3. Storage that follows the sync rules above, with daily backup, encrypted export and restore.
 4. Screens, all styled from the theme file, in four parts:
    - 4a: the theme, account list and register.
-   - 4b: categories, with their Settings page.
-   - 4c: adding and editing accounts and transactions.
+   - 4b: adding and editing accounts and transactions. "+ New Category" asks only for a name.
+   - 4c: categories: nesting, order, colors, their Settings page and the right-hand panel.
    - 4d: plain CSV export with its warning, a reminder to keep an encrypted export elsewhere, and a way to start over when there is nothing to restore.
 5. CSV import: column mapping, duplicate removal, matching, payee cleanup and the review queue.
 6. Reconciliation, then scheduled transactions.
