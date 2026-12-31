@@ -1,0 +1,380 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		B00000000000000000000010 /* Base.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Base.xcconfig;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000011 /* Debug.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Debug.xcconfig;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000012 /* Release.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Release.xcconfig;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000013 /* Budgie.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Budgie.xcconfig;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000014 /* BudgieDev.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = BudgieDev.xcconfig;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000015 /* BudgieTests.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = BudgieTests.xcconfig;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000007 /* Budgie.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = "Budgie.app";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		B00000000000000000000008 /* Budgie Dev.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = "Budgie Dev.app";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		B00000000000000000000009 /* BudgieTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = "BudgieTests.xctest";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		B0000000000000000000000A /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		B0000000000000000000000B /* Budgie */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Budgie;
+			sourceTree = "<group>";
+		};
+		B0000000000000000000000C /* BudgieDev */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = BudgieDev;
+			sourceTree = "<group>";
+		};
+		B0000000000000000000000D /* FakeData */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FakeData;
+			sourceTree = "<group>";
+		};
+		B0000000000000000000000E /* BudgieTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = BudgieTests;
+			sourceTree = "<group>";
+		};
+		B0000000000000000000000F /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				B00000000000000000000010 /* Base */,
+				B00000000000000000000011 /* Debug */,
+				B00000000000000000000012 /* Release */,
+				B00000000000000000000013 /* Budgie */,
+				B00000000000000000000014 /* BudgieDev */,
+				B00000000000000000000015 /* BudgieTests */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B00000000000000000000007 /* Budgie.app */,
+				B00000000000000000000008 /* Budgie Dev.app */,
+				B00000000000000000000009 /* BudgieTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000002 /* Main */ = {
+			isa = PBXGroup;
+			children = (
+				B0000000000000000000000A /* Shared */,
+				B0000000000000000000000B /* Budgie */,
+				B0000000000000000000000C /* BudgieDev */,
+				B0000000000000000000000D /* FakeData */,
+				B0000000000000000000000E /* BudgieTests */,
+				B0000000000000000000000F /* Config */,
+				B00000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B00000000000000000000022 /* Require build review */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Require build review";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "exec /bin/sh \"$SRCROOT/tools/xcode-build-review.sh\"\n";
+		};
+		B00000000000000000000023 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B00000000000000000000026 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B00000000000000000000024 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B00000000000000000000027 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B00000000000000000000025 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B00000000000000000000028 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B00000000000000000000029 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B0000000000000000000002A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B00000000000000000000004 /* Budgie */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B00000000000000000000017;
+			buildPhases = (
+				B00000000000000000000022 /* Require build review */,
+				B00000000000000000000023 /* Sources */,
+				B00000000000000000000026 /* Frameworks */,
+				B00000000000000000000029 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B0000000000000000000000A /* Shared */,
+				B0000000000000000000000B /* Budgie */,
+			);
+			name = "Budgie";
+			productName = "Budgie";
+			productReference = B00000000000000000000007;
+			productType = "com.apple.product-type.application";
+		};
+		B00000000000000000000005 /* Budgie Dev */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B00000000000000000000018;
+			buildPhases = (
+				B00000000000000000000024 /* Sources */,
+				B00000000000000000000027 /* Frameworks */,
+				B0000000000000000000002A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B0000000000000000000000A /* Shared */,
+				B0000000000000000000000C /* BudgieDev */,
+				B0000000000000000000000D /* FakeData */,
+			);
+			name = "Budgie Dev";
+			productName = "Budgie Dev";
+			productReference = B00000000000000000000008;
+			productType = "com.apple.product-type.application";
+		};
+		B00000000000000000000006 /* BudgieTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B00000000000000000000019;
+			buildPhases = (
+				B00000000000000000000025 /* Sources */,
+				B00000000000000000000028 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B0000000000000000000000A /* Shared */,
+				B0000000000000000000000D /* FakeData */,
+				B0000000000000000000000E /* BudgieTests */,
+			);
+			name = "BudgieTests";
+			productName = "BudgieTests";
+			productReference = B00000000000000000000009;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		B00000000000000000000001 /* Project */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2730;
+			};
+			buildConfigurationList = B00000000000000000000016;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = B00000000000000000000002;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B00000000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B00000000000000000000004 /* Budgie */,
+				B00000000000000000000005 /* Budgie Dev */,
+				B00000000000000000000006 /* BudgieTests */,
+			);
+		};
+		B0000000000000000000001A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000000000000000000011;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		B0000000000000000000001B /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000000000000000000012;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		B0000000000000000000001C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000000000000000000013;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		B0000000000000000000001D /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000000000000000000013;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		B0000000000000000000001E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000000000000000000014;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		B0000000000000000000001F /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000000000000000000014;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		B00000000000000000000020 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000000000000000000015;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		B00000000000000000000021 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000000000000000000015;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		B00000000000000000000016 /* Configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B0000000000000000000001A /* Debug */,
+				B0000000000000000000001B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B00000000000000000000017 /* Configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B0000000000000000000001C /* Debug */,
+				B0000000000000000000001D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B00000000000000000000018 /* Configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B0000000000000000000001E /* Debug */,
+				B0000000000000000000001F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B00000000000000000000019 /* Configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B00000000000000000000020 /* Debug */,
+				B00000000000000000000021 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = B00000000000000000000001;
+}

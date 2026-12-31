@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Checks that Budgie and Budgie Dev stay apart and that Budgie can't build without its review. Runs anywhere."""
+import os, plistlib, re, shutil, subprocess, tempfile, unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROJECT = (ROOT / "Budgie.xcodeproj/project.pbxproj").read_text()
+
+
+def config(name):
+    lines = (ROOT / "Config" / f"{name}.xcconfig").read_text().splitlines()
+    return dict(re.split(r"\s*=\s*", l, maxsplit=1) for l in lines if re.match(r"\w+\s*=", l))
+
+
+def objects(kind):
+    return re.findall(r"= \{\n\t\t\tisa = %s;\n.*?\n\t\t\};" % kind, PROJECT, re.S)
+
+
+def names(body, key):
+    return re.findall(r"/\* (.+?) \*/", re.search(rf"\b{key} = \((.*?)\);", body, re.S).group(1))
+
+
+TARGETS = {re.search(r'\tname = "?([^";]+)', t).group(1): t for t in objects("PBXNativeTarget")}
+
+
+class Separation(unittest.TestCase):
+    def test_app_ids(self):
+        ids = [config(n)["PRODUCT_BUNDLE_IDENTIFIER"] for n in ("Budgie", "BudgieDev", "BudgieTests")]
+        self.assertEqual(ids[:2], ["io.github.liana-mei.budgie", "io.github.liana-mei.budgie.dev"])
+        self.assertEqual(len(set(ids)), 3)
+        code = (ROOT / "Shared/AppIdentity.swift").read_text()
+        self.assertEqual(re.findall(r'case \w+ = "([^"]+)"', code), ids[:2])
+
+    def test_each_app_names_itself(self):
+        self.assertIn("Startup.storage(for: .budgie)", (ROOT / "Budgie/BudgieApp.swift").read_text())
+        self.assertIn("Startup.storage(for: .budgieDev)", (ROOT / "BudgieDev/BudgieDevApp.swift").read_text())
+
+    def test_only_permission_is_the_sandbox(self):
+        """A new permission must be added here on purpose. Neither app may share storage with the other."""
+        for n in ("Budgie", "BudgieDev"):
+            path = config(n)["CODE_SIGN_ENTITLEMENTS"]
+            self.assertEqual(path, f"{n}/{n}.entitlements")
+            self.assertEqual(plistlib.loads((ROOT / path).read_bytes()), {"com.apple.security.app-sandbox": True})
+
+    def test_test_builds_leave_the_app_out(self):
+        """Xcode gives an app built for testing extra permissions, including reading the whole disk."""
+        schemes = {p.stem: p.read_text() for p in ROOT.glob("Budgie.xcodeproj/xcshareddata/xcschemes/*.xcscheme")}
+        self.assertEqual(set(schemes), {"Budgie", "Budgie Dev"})
+        for text in schemes.values():
+            self.assertEqual(re.findall(r'buildForTesting = "(\w+)"', text), ["NO"])
+
+    def test_other_programs_cannot_attach_to_the_real_app(self):
+        self.assertEqual(config("Budgie")["CODE_SIGN_INJECT_BASE_ENTITLEMENTS"], "NO")
+
+    def test_fake_data_is_not_in_the_real_app(self):
+        self.assertEqual(names(TARGETS["Budgie"], "fileSystemSynchronizedGroups"), ["Shared", "Budgie"])
+        self.assertIn("FakeData", names(TARGETS["Budgie Dev"], "fileSystemSynchronizedGroups"))
+        self.assertNotIn("Budgie", names(TARGETS["Budgie Dev"], "fileSystemSynchronizedGroups"))
+
+    def test_settings_live_only_in_config_files(self):
+        """Settings in the project file would override Config and slip past the checks above."""
+        found = objects("XCBuildConfiguration")
+        self.assertEqual(len(found), 8)
+        for c in found:
+            self.assertRegex(c, r"buildSettings = \{\s*\};")
+
+
+    def test_shared_settings_cannot_override_the_apps(self):
+        """Conditional settings, such as NAME[config=Release], would slip past the checks above."""
+        for path in ROOT.glob("Config/*.xcconfig"):
+            self.assertNotRegex(path.read_text(), r"(?m)^\s*\w+\[", path.name)
+        for n in ("Base", "Debug", "Release"):
+            self.assertFalse({"PRODUCT_BUNDLE_IDENTIFIER", "CODE_SIGN_ENTITLEMENTS"} & set(config(n)))
+
+
+class ReviewGate(unittest.TestCase):
+    def test_review_is_the_first_phase_of_budgie_only(self):
+        self.assertEqual(names(TARGETS["Budgie"], "buildPhases")[0], "Require build review")
+        for n in ("Budgie Dev", "BudgieTests"):
+            self.assertNotIn("Require build review", names(TARGETS[n], "buildPhases"))
+
+    def test_review_always_runs(self):
+        phases = objects("PBXShellScriptBuildPhase")
+        self.assertEqual(len(phases), 1)
+        self.assertIn("alwaysOutOfDate = 1;", phases[0])
+        self.assertIn("runOnlyForDeploymentPostprocessing = 0;", phases[0])
+        self.assertIn(r'"exec /bin/sh \"$SRCROOT/tools/xcode-build-review.sh\"\n"', phases[0])
+
+    def test_script_stops_the_build_unless_the_check_passes(self):
+        for code in (0, 1):
+            with tempfile.TemporaryDirectory() as d:
+                (Path(d) / "tools").mkdir()
+                shutil.copy(ROOT / "tools/xcode-build-review.sh", Path(d) / "tools")
+                (Path(d) / "tools/guard.py").write_text(f"import sys\nsys.exit({code} if sys.argv[1:] == ['build-check'] else 9)\n")
+                r = subprocess.run(["/bin/sh", f"{d}/tools/xcode-build-review.sh"], env={**os.environ, "SRCROOT": d},
+                                   capture_output=True, text=True)
+                self.assertEqual(r.returncode, code)
+                self.assertEqual("error: " in r.stdout, code != 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

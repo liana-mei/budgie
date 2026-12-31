@@ -217,6 +217,26 @@ class Repo(unittest.TestCase):
         self.git("config", "status.showUntrackedFiles", "no")
         self.assertIn("local files", self.guard("build-check").stderr)
 
+    def test_ignored_code_in_app_folders_blocks_a_build(self):
+        """Xcode compiles these files, but no reviewer would ever see them."""
+        self.stage(".gitignore", ".build/\nDerivedData/\nxcuserdata/\n__pycache__/\n")
+        self.git("commit", "-qm", "x", "--allow-empty")
+        def put(name):
+            f = Path(self.t.name, name)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("let x = 1")
+            return f
+        for name in (".build/a.swift", "DerivedData/a.swift", "Budgie.xcodeproj/xcuserdata/a",
+                     "Budgie.xcodeproj/project.xcworkspace/xcuserdata/a", "tools/__pycache__/a.pyc"):
+            put(name)
+        self.assertNotIn("local files", self.guard("build-check").stderr)
+        for folder in ("Shared", "Budgie", "Shared/Deep"):
+            for name in (".build", "DerivedData", "xcuserdata", "__pycache__"):
+                f = put(f"{folder}/{name}/a.swift")
+                self.assertIn("local files", self.guard("build-check").stderr, f)
+                f.unlink()
+                self.assertNotIn("local files", self.guard("build-check").stderr, f)
+
     def test_unpinned_packages_block_a_build(self):
         self.stage("Package.swift", '.package(url: "https://example.com/a", from: "1.0.0")')
         self.git("commit", "-qm", "a")

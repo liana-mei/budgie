@@ -1,0 +1,3 @@
+// Tests run on their own, without starting either app.
+PRODUCT_NAME = BudgieTests
+PRODUCT_BUNDLE_IDENTIFIER = io.github.liana-mei.budgie.tests
