@@ -30,6 +30,12 @@ public struct Backup: Identifiable, Hashable, Sendable {
         return backups.filter(\.isDaily) + backups.filter(\.isBeforeRestore) + backups.filter { $0.name.hasPrefix(beforeUpgradePrefix) }
     }
 
+    /// Whether a copy from before an upgrade already holds exactly this. An upgrade that keeps failing
+    /// would otherwise add another copy each time the app opens.
+    static func isKept(_ contents: Data, in storage: URL) -> Bool {
+        all(in: storage).contains { $0.name.hasPrefix(beforeUpgradePrefix) && (try? Data(contentsOf: $0.file)) == contents }
+    }
+
     /// The data exactly as an older version of the app left it. These are never removed.
     static func beforeUpgrade(_ day: CalendarDay, in storage: URL) -> Backup {
         Backup(file: folder(in: storage).appending(path: "\(beforeUpgradePrefix)\(UUID().uuidString)-\(day.text).sqlite"))

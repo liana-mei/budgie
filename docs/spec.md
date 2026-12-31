@@ -158,7 +158,7 @@ Each side of a transfer clears separately, because the two banks post on differe
 
 ### Backup and export
 
-Backups exist from the first release, because iCloud sync arrives late and is not a backup. The app makes an automatic daily backup inside its own protected storage, plus a passphrase-encrypted export you can restore from. A plain CSV export is available with a warning. The last 30 daily backups are kept, and the last 5 made just before a restore. A copy from before each database upgrade is always kept. The daily backup protects against mistakes, not a lost Mac, so the app reminds you to save an encrypted export elsewhere.
+Backups exist from the first release, because iCloud sync arrives late and is not a backup. The app makes an automatic daily backup inside its own protected storage, plus a passphrase-encrypted export you can restore from. A plain CSV export is available with a warning. The last 30 daily backups are kept, and the last 5 made just before a restore. A copy from before each database upgrade is always kept. Backup, export and restore are in Settings, which opens in the main window from a link at the bottom of the sidebar. The daily backup protects against mistakes, not a lost Mac, so the app reminds you to save an encrypted export elsewhere.
 
 ## Budgeting
 

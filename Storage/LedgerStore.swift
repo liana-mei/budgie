@@ -28,7 +28,9 @@ public final class LedgerStore {
         if try Schema.needsUpgrade(database) {
             // No backup, no upgrade.
             let old = try database.contents()
-            try Backup.beforeUpgrade(today(), in: folder).write(old, holding: Backup.ledger(in: old))
+            if !Backup.isKept(old, in: folder) {
+                try Backup.beforeUpgrade(today(), in: folder).write(old, holding: Backup.ledger(in: old))
+            }
         }
         try Schema.prepare(database)
         ledger = try Schema.load(database)

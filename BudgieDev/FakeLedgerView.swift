@@ -41,21 +41,22 @@ struct FakeLedgerView: View {
 
     private var ledger: some View {
         NavigationSplitView {
-            List {
+            List(selection: selection) {
+                Label("All Transactions", systemImage: "list.bullet").tag(FakeLedgerModel.Screen.transactions)
                 Section("Balances") {
                     ForEach(model.accounts) { balance($0.name, $0.balance) }
                 }
+                .selectionDisabled()
                 Section { balance("Net worth", model.netWorth) }
+                    .selectionDisabled()
             }
+            .safeAreaInset(edge: .bottom) { settingsLink }
             .navigationSplitViewColumnWidth(min: 220, ideal: 240)
         } detail: {
-            Table(model.rows) {
-                TableColumn("Date", value: \.date)
-                TableColumn("Account", value: \.account)
-                TableColumn("Payee", value: \.payee)
-                TableColumn("Category", value: \.category)
-                TableColumn("Amount") { row in
-                    amount(row.amount).frame(maxWidth: .infinity, alignment: .trailing)
+            Group {
+                switch model.screen {
+                case .transactions: transactions
+                case .settings: SettingsScreen(model: model)
                 }
             }
             .safeAreaInset(edge: .top) {
@@ -65,16 +66,43 @@ struct FakeLedgerView: View {
                     .background(.bar)
             }
         }
-        .toolbar {
-            Button("Add Fake Purchase", systemImage: "plus") { model.addPurchase() }
-            backupMenu
-            Menu("Encrypted Export", systemImage: "lock.doc") {
-                Button("Export…") { model.chooseWhereToExport() }
-                Button("Restore from Export…") { model.chooseExportToRestore() }
-            }
-        }
     }
 
+    /// The list can clear its selection, but some screen is always showing.
+    private var selection: Binding<FakeLedgerModel.Screen?> {
+        Binding { model.screen } set: { if let screen = $0 { model.screen = screen } }
+    }
+
+    /// Kept apart from everyday things, at the bottom of the sidebar.
+    private var settingsLink: some View {
+        Button { model.screen = .settings } label: {
+            Label("Settings", systemImage: "gearshape")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(model.screen == .settings ? .primary : .secondary)
+        .accessibilityAddTraits(model.screen == .settings ? .isSelected : [])
+        .padding()
+    }
+
+    private var transactions: some View {
+        Table(model.rows) {
+            TableColumn("Date", value: \.date)
+            TableColumn("Account", value: \.account)
+            TableColumn("Payee", value: \.payee)
+            TableColumn("Category", value: \.category)
+            TableColumn("Amount") { row in
+                amount(row.amount).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .toolbar {
+            Button("Add Fake Purchase", systemImage: "plus") { model.addPurchase() }
+        }
+        .navigationTitle("All Transactions")
+    }
+
+    /// Only for when the ledger can't be opened. Otherwise backups are in Settings.
     private var backupMenu: some View {
         Menu("Restore a Backup", systemImage: "clock.arrow.circlepath") {
             ForEach(model.backups) { backup in

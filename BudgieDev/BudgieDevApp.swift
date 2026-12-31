@@ -10,5 +10,13 @@ struct BudgieDevApp: App {
         Window("Budgie Dev", id: "main") {
             FakeLedgerView(model: model)
         }
+        .commands {
+            // Settings is a screen in the main window, not a window of its own.
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { model.screen = .settings }
+                    .keyboardShortcut(",")
+                    .disabled(model.openingProblem != nil)
+            }
+        }
     }
 }

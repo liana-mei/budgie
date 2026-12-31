@@ -27,6 +27,11 @@ final class FakeLedgerModel: ObservableObject {
         let amount: Money
     }
 
+    /// What the main area shows.
+    enum Screen: Hashable {
+        case transactions, settings
+    }
+
     enum PassphraseUse: Identifiable {
         case export(URL)
         case restore(Data)
@@ -42,6 +47,7 @@ final class FakeLedgerModel: ObservableObject {
     /// Set when the saved ledger can't be opened. Only restoring a backup is possible then.
     @Published private(set) var openingProblem: StorageError?
 
+    @Published var screen = Screen.transactions
     @Published var askingPassphrase: PassphraseUse?
     @Published var passphrase = ""
     @Published var repeated = ""
@@ -134,6 +140,7 @@ final class FakeLedgerModel: ObservableObject {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = Self.exportType
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        exported = nil
         guard let file = try? Data(contentsOf: url) else { return notice = StorageError.cannotReadFile.message }
         ask(.restore(file))
     }
@@ -175,6 +182,8 @@ final class FakeLedgerModel: ObservableObject {
     private static let exportType = [UTType(filenameExtension: EncryptedExport.fileExtension)].compactMap { $0 }
 
     private func attempt(_ success: String? = nil, _ work: () throws -> Void) {
+        // An earlier export must not offer itself beside this message.
+        exported = nil
         do {
             try work()
             if let success { notice = success }

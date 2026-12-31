@@ -75,18 +75,20 @@ final class LedgerStoreTests: XCTestCase {
     }
 
     /// A file exactly as the first version of the app saved it.
+    private func saveVersion1(account: UUID = UUID(), category: UUID = UUID(), entry: UUID = UUID()) throws {
+        let old = try Database(file: file, create: true)
+        try Schema.prepare(old, upTo: 1)
+        try old.rows("INSERT INTO accounts VALUES (?, 'Fake Card', 'creditCard', 0)", [.text(account.uuidString)])
+        try old.rows("INSERT INTO categories VALUES (?, 'Fake Food', 0, 0)", [.text(category.uuidString)])
+        try old.rows("INSERT INTO transactions VALUES (?, '2001-01-05', 'Fake Payee', '', ?, 0)", [
+            .text(entry.uuidString),
+            .text("[{\"account\":\"\(account)\",\"cents\":-5},{\"category\":\"\(category)\",\"cents\":5}]"),
+        ])
+    }
+
     func testUpgradingKeepsTheDataAndACopyFromBefore() throws {
         let account = UUID(), category = UUID(), entry = UUID()
-        do {
-            let old = try Database(file: file, create: true)
-            try Schema.prepare(old, upTo: 1)
-            try old.rows("INSERT INTO accounts VALUES (?, 'Fake Card', 'creditCard', 0)", [.text(account.uuidString)])
-            try old.rows("INSERT INTO categories VALUES (?, 'Fake Food', 0, 0)", [.text(category.uuidString)])
-            try old.rows("INSERT INTO transactions VALUES (?, '2001-01-05', 'Fake Payee', '', ?, 0)", [
-                .text(entry.uuidString),
-                .text("[{\"account\":\"\(account)\",\"cents\":-5},{\"category\":\"\(category)\",\"cents\":5}]"),
-            ])
-        }
+        try saveVersion1(account: account, category: category, entry: entry)
         let before = try Data(contentsOf: file)
         let store = try open()
         XCTAssertEqual(store.ledger.balance(of: .init(account)).cents, -5)
@@ -100,6 +102,37 @@ final class LedgerStoreTests: XCTestCase {
         for _ in 1...7 { try store.restore(kept[0]) }
         XCTAssertTrue(store.ledger == upgraded)
         XCTAssertTrue(store.backups.contains(kept[0]), "Never removed")
+    }
+
+    func testAVersion1ExportStillRestores() throws {
+        try saveVersion1()
+        let export = try EncryptedExport.seal(Data(contentsOf: file), passphrase: phrase, appID: appID)
+        let expected = try open().ledger
+        let other = folder.appending(path: "other")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try open(other).restore(export: export, passphrase: phrase)
+        XCTAssertTrue(try open(other).ledger == expected)
+        XCTAssertEqual(expected.transactions.count, 1)
+    }
+
+    func testAFailedUpgradeChangesNothing() throws {
+        try saveVersion1()
+        // The column is already there, so adding it fails.
+        do { try Database(file: file, create: false).execute("ALTER TABLE transactions ADD COLUMN enteredAt INTEGER") }
+        let before = try Data(contentsOf: file)
+        // The copy can't be checked either, because checking it runs the same upgrade.
+        for _ in 1...3 { refused(.damaged) { _ = try open() } }
+        XCTAssertEqual(try Data(contentsOf: file), before)
+    }
+
+    func testTheSameCopyIsKeptOnlyOnce() throws {
+        try saveVersion1()
+        let old = try Data(contentsOf: file)
+        for _ in 1...3 {
+            try old.write(to: file)
+            _ = try open()
+        }
+        XCTAssertEqual(LedgerStore.backups(in: folder).filter { $0.title.hasPrefix("Before an upgrade") }.count, 1)
     }
 
     func testAnUpgradeNeedsABackup() throws {
