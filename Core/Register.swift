@@ -3,6 +3,11 @@ public struct RegisterRow: Identifiable, Hashable, Sendable, Redacted {
     public struct ID: Hashable, Sendable {
         public let transaction: RecordID<LedgerTransaction>
         public let account: RecordID<Account>
+
+        public init(transaction: RecordID<LedgerTransaction>, account: RecordID<Account>) {
+            self.transaction = transaction
+            self.account = account
+        }
     }
 
     public let id: ID

@@ -62,8 +62,9 @@ final class ScreensTests: XCTestCase {
         }
         let theme = Theme()
         for shade in [theme.textShade, theme.quietShade, theme.accentShade, theme.moneyInShade, theme.moneyOutShade] {
-            // White and macOS's dark background, and the banner.
-            for (light, dark) in [(0xFFFFFF, 0x1E1E1E), (theme.bannerShade.light, theme.bannerShade.dark)] as [(UInt32, UInt32)] {
+            // White and macOS's dark background, the banner, the row being typed and the page.
+            for (light, dark) in [(0xFFFFFF, 0x1E1E1E), (theme.bannerShade.light, theme.bannerShade.dark),
+                                  (theme.selectionShade.light, theme.selectionShade.dark), (theme.pageShade.light, theme.pageShade.dark)] as [(UInt32, UInt32)] {
                 XCTAssertGreaterThan(contrast(shade.light, light), 4.5)
                 XCTAssertGreaterThan(contrast(shade.dark, dark), 4.5)
             }

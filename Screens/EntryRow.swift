@@ -1,0 +1,198 @@
+import BudgieCore
+import SwiftUI
+
+/// The row being typed, in the same columns as the finished ones, with any extra lines below it.
+struct EntryRow: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject var editor: RegisterEditor
+    let widths: RegisterColumnWidths
+    let columns: AmountColumns
+    let ledger: Ledger
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            // Above the boxes, so the suggestions never cover it.
+            if let problem = editor.problem {
+                Label(problem, systemImage: "exclamationmark.triangle").font(theme.body).foregroundStyle(theme.moneyOut)
+            }
+            HStack(spacing: RegisterColumnWidths.gap) {
+                field(.date, widths.date)
+                if editor.showsAccount { field(.account, widths.account) }
+                field(.payee, widths.payee)
+                field(.category, widths.category)
+                field(.memo, widths.memo)
+                if columns == .signed {
+                    field(.signed, widths.money, isTrailing: true)
+                } else {
+                    field(.outflow, widths.money, isTrailing: true)
+                    field(.inflow, widths.money, isTrailing: true)
+                }
+                if !editor.showsAccount { Spacer().frame(width: widths.balance) }
+            }
+            if editor.draft?.needsTransferCategory(in: ledger) == true {
+                line("Category") { field(.transferCategory, widths.category) }
+            }
+            if editor.draft?.choice == .split { splits }
+            footer
+        }
+        .padding(.horizontal, RegisterColumnWidths.margin)
+        .padding(.vertical, 8)
+        .background(theme.selection)
+    }
+
+    /// Lines up under the category column.
+    private func line(_ label: String, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: RegisterColumnWidths.gap) {
+            Text(label)
+                .font(theme.ledger)
+                .foregroundStyle(theme.quiet)
+                .lineLimit(1)
+                .frame(width: indent, alignment: .trailing)
+            content()
+        }
+    }
+
+    private var indent: CGFloat {
+        widths.date + widths.payee + RegisterColumnWidths.gap + (editor.showsAccount ? widths.account + RegisterColumnWidths.gap : 0)
+    }
+
+    @ViewBuilder private var splits: some View {
+        ForEach(editor.draft?.parts ?? []) { part in
+            line("Split") {
+                field(.part(part.id, .category), widths.category)
+                Button("Remove This Line", systemImage: "minus.circle") { editor.removePart(part.id) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(theme.quiet)
+                    .frame(width: widths.memo, alignment: .leading)
+                if columns == .signed {
+                    field(.part(part.id, .signed), widths.money, isTrailing: true)
+                } else {
+                    field(.part(part.id, .outflow), widths.money, isTrailing: true)
+                    field(.part(part.id, .inflow), widths.money, isTrailing: true)
+                }
+            }
+        }
+        if let left = editor.draft?.unassigned(columns), left != .zero {
+            line("") {
+                Text("Left to assign: \(left.size)").font(theme.ledger).foregroundStyle(theme.moneyOut)
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: RegisterColumnWidths.gap) {
+            Text("Tab for the next box, Return to save, Escape to cancel").foregroundStyle(theme.quiet).lineLimit(1)
+            Spacer()
+            Button("Cancel") { editor.cancel() }
+            Button("Save") { editor.commit() }
+        }
+        .font(theme.body)
+        .controlSize(.small)
+    }
+
+    private func field(_ place: EntryPlace, _ width: CGFloat, isTrailing: Bool = false) -> some View {
+        let isFocused = editor.focus.place == place
+        return EntryField(name: place.name, text: editor.text(at: place), isTrailing: isTrailing,
+                          ledgerUndo: editor.undoFromBoxes,
+                          focusRequest: isFocused ? editor.focus.request : nil,
+                          onReady: { editor.ready(place, $0) }) {
+            editor.type($0, at: place)
+        } onFocus: {
+            editor.focused(place)
+        } onCommand: {
+            editor.command($0, at: place)
+        }
+        .padding(.horizontal, 4)
+        .frame(width: width, height: 22)
+        .background(theme.page)
+        .border(isFocused ? theme.accent : theme.line)
+        .anchorPreference(key: FocusedBox.self, value: .bounds) { isFocused ? $0 : nil }
+    }
+}
+
+/// Where the box with the cursor is, so the suggestions can open under it.
+struct FocusedBox: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
+struct SuggestionList: View {
+    static let rowHeight: CGFloat = 24
+    static let mostRows = 8
+
+    @Environment(\.theme) private var theme
+    @ObservedObject var editor: RegisterEditor
+
+    static func height(_ count: Int) -> CGFloat { CGFloat(min(count, mostRows)) * rowHeight }
+
+    /// "+ New Category" stays in view under the list, however long it is.
+    private var scrolling: [(index: Int, suggestion: RegisterEditor.Suggestion)] {
+        editor.suggestions.enumerated().filter { $0.element.value != .newCategory }.map { ($0.offset, $0.element) }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(scrolling, id: \.suggestion.id) { line($0.suggestion, $0.index).id($0.index) }
+                    }
+                }
+                .onChange(of: editor.highlighted) { if let index = editor.highlighted { scroll.scrollTo(index) } }
+            }
+            if let last = editor.suggestions.last, last.value == .newCategory {
+                line(last, editor.suggestions.count - 1)
+            }
+        }
+        .frame(height: Self.height(editor.suggestions.count))
+        .background(theme.page)
+        .border(theme.accent)
+    }
+
+    private func line(_ suggestion: RegisterEditor.Suggestion, _ index: Int) -> some View {
+        Text(suggestion.name)
+            .font(theme.ledger)
+            .foregroundStyle(suggestion.value == .newCategory ? theme.accent : theme.text)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: Self.rowHeight, maxHeight: Self.rowHeight, alignment: .leading)
+            .background(index == editor.highlighted ? theme.selection : theme.page)
+            .contentShape(.rect)
+            .onTapGesture { editor.choose(suggestion) }
+            .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// Just a name and a kind for now. Nesting and color come with the Categories page.
+struct NewCategorySheet: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject var editor: RegisterEditor
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Name", text: name)
+                Toggle("This is income, such as pay or interest", isOn: isIncome)
+            } header: {
+                Text("New Category")
+            } footer: {
+                if let problem = editor.newCategory?.problem { Text(problem).foregroundStyle(theme.moneyOut) }
+            }
+        }
+        .formStyle(.grouped)
+        .font(theme.body)
+        .frame(width: 400)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editor.closeNewCategory() } }
+            ToolbarItem(placement: .confirmationAction) { Button("Add") { editor.addCategory() } }
+        }
+    }
+
+    private var name: Binding<String> {
+        Binding { editor.newCategory?.name ?? "" } set: { editor.newCategory?.name = $0 }
+    }
+    private var isIncome: Binding<Bool> {
+        Binding { editor.newCategory?.isIncome ?? false } set: { editor.newCategory?.isIncome = $0 }
+    }
+}

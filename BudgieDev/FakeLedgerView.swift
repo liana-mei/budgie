@@ -43,16 +43,16 @@ struct FakeLedgerView: View {
 
     private var ledger: some View {
         NavigationSplitView {
-            Sidebar(groups: model.groups, netWorth: model.netWorth, screen: $model.screen)
+            Sidebar(groups: model.groups, netWorth: model.netWorth, screen: Binding { model.screen } set: { model.go(to: $0) })
         } detail: {
             Group {
                 if model.screen == .settings {
                     SettingsScreen(model: model)
                 } else {
-                    RegisterScreen(title: model.account?.name ?? "All Transactions", balance: model.account?.balance,
-                                   rows: model.rows, search: $model.search)
+                    RegisterScreen(editor: model.editor, title: model.account?.name ?? "All Transactions", balance: model.account?.balance,
+                                   rows: model.rows, ledger: model.ledger, search: $model.search)
                         .toolbar {
-                            Button("Add Fake Purchase", systemImage: "plus") { model.addPurchase() }
+                            Button("New Transaction", systemImage: "plus") { model.newTransaction() }
                         }
                 }
             }

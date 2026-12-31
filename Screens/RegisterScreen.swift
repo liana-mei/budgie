@@ -16,16 +16,21 @@ enum AmountColumns: String, CaseIterable, Identifiable {
     }
 }
 
-/// One account's transactions, or everyone's.
+/// One account's transactions, or everyone's. You type straight into its rows.
 struct RegisterScreen: View {
     @Environment(\.theme) private var theme
+    @Environment(\.undoManager) private var undoManager
     @AppStorage(AmountColumns.settingName) private var columns = AmountColumns.outAndIn
+    @ObservedObject var editor: RegisterEditor
 
     let title: String
     /// Nil when the list covers every account.
     let balance: Money?
     let rows: [RegisterRow]
+    let ledger: Ledger
     @Binding var search: String
+
+    private static let newRow = "new"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,50 +41,65 @@ struct RegisterScreen: View {
                 if let balance { BalanceText(money: balance, isTotal: true) }
             }
             .padding()
-            table
+            GeometryReader { space in
+                let widths = RegisterColumnWidths(width: space.size.width, showsAccount: balance == nil, columns: columns)
+                VStack(spacing: 0) {
+                    headings(widths)
+                    Divider()
+                    list(widths)
+                }
+            }
         }
+        .background(theme.page)
         .searchable(text: $search, prompt: "Payee, category or amount")
         // Other apps can read a window's title, so it never holds an account name.
         .navigationTitle("Register")
         .toolbar(removing: .title)
+        .sheet(item: $editor.newCategory) { _ in NewCategorySheet(editor: editor) }
+        .onAppear { editor.undoManager = undoManager }
+        .onChange(of: undoManager) { editor.undoManager = undoManager }
     }
 
-    private var table: some View {
-        Table(rows) {
-            TableColumn("Date") { cell($0.date.text) }
-                .width(min: 88, ideal: 88, max: 100)
-            if balance == nil {
-                TableColumn("Account") { cell($0.account) }
-                    .width(min: 80, ideal: 100)
-            }
-            TableColumn("Payee") { cell($0.payee) }
-                .width(min: 100, ideal: 120)
-            TableColumn("Category") { cell($0.detail) }
-                .width(min: 100, ideal: 130)
-            TableColumn("Memo") { cell($0.memo) }
-                .width(min: 40, ideal: 50)
-            if columns == .outAndIn {
-                TableColumn("Outflow") { amount($0.amount < .zero ? $0.amount.size : "", $0.amount) }
-                    .width(min: 85, ideal: 90, max: 110)
-                    .alignment(.trailing)
-                TableColumn("Inflow") { amount($0.amount < .zero ? "" : $0.amount.size, $0.amount) }
-                    .width(min: 85, ideal: 90, max: 110)
-                    .alignment(.trailing)
-            } else {
-                TableColumn("Amount") { amount($0.amount.dollars, $0.amount) }
-                    .width(min: 90, ideal: 95, max: 120)
-                    .alignment(.trailing)
-            }
-            if balance != nil {
-                TableColumn("Balance") { row in
-                    if let balance = row.balance { BalanceText(money: balance) }
+    // MARK: List
+
+    private func list(_ widths: RegisterColumnWidths) -> some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if editor.target == .new {
+                        EntryRow(editor: editor, widths: widths, columns: columns, ledger: ledger).id(Self.newRow)
+                    }
+                    ForEach(rows) { row in
+                        if editor.target == .row(row.id) {
+                            EntryRow(editor: editor, widths: widths, columns: columns, ledger: ledger)
+                        } else {
+                            finished(row, widths)
+                        }
+                    }
                 }
-                .width(min: 95, ideal: 100, max: 125)
-                .alignment(.trailing)
+            }
+            .onChange(of: editor.target) { if editor.target == .new { scroll.scrollTo(Self.newRow, anchor: .top) } }
+            .onChange(of: editor.selected) { if editor.target == nil, let id = editor.selected { scroll.scrollTo(id) } }
+        }
+        .background {
+            ListKeys(focusRequest: editor.focus.place == nil && editor.focus.request > 0 ? editor.focus.request : nil) {
+                editor.listCommand($0, rows: rows)
+            }
+        }
+        .overlayPreferenceValue(FocusedBox.self) { box in
+            GeometryReader { space in
+                if let box, !editor.suggestions.isEmpty {
+                    let frame = space[box], height = SuggestionList.height(editor.suggestions.count)
+                    // Opens upwards when there is no room below.
+                    let fits = frame.maxY + height <= space.size.height || frame.minY < height
+                    SuggestionList(editor: editor)
+                        .frame(width: max(frame.width, 260))
+                        .offset(x: min(frame.minX, max(0, space.size.width - 260)), y: fits ? frame.maxY : frame.minY - height)
+                }
             }
         }
         .overlay {
-            if rows.isEmpty {
+            if rows.isEmpty && editor.target == nil {
                 if search.isEmpty {
                     ContentUnavailableView("No Transactions Yet", systemImage: "list.bullet")
                 } else {
@@ -89,12 +109,67 @@ struct RegisterScreen: View {
         }
     }
 
-    private func cell(_ text: String) -> some View {
-        Text(text).font(theme.ledger).foregroundStyle(theme.text).lineLimit(1).help(text)
+    private func headings(_ widths: RegisterColumnWidths) -> some View {
+        HStack(spacing: RegisterColumnWidths.gap) {
+            heading("Date", widths.date)
+            if balance == nil { heading("Account", widths.account) }
+            heading("Payee", widths.payee)
+            heading("Category", widths.category)
+            heading("Memo", widths.memo)
+            if columns == .signed {
+                heading("Amount", widths.money, .trailing)
+            } else {
+                heading("Outflow", widths.money, .trailing)
+                heading("Inflow", widths.money, .trailing)
+            }
+            if balance != nil { heading("Balance", widths.balance, .trailing) }
+        }
+        .padding(.horizontal, RegisterColumnWidths.margin)
+        .padding(.bottom, 6)
     }
 
-    private func amount(_ text: String, _ money: Money) -> some View {
-        Text(text).font(theme.ledger).foregroundStyle(theme.money(money.cents)).lineLimit(1)
+    private func heading(_ name: String, _ width: CGFloat, _ alignment: Alignment = .leading) -> some View {
+        Text(name).font(theme.body).foregroundStyle(theme.quiet).lineLimit(1).frame(width: width, alignment: alignment)
+    }
+
+    private func finished(_ row: RegisterRow, _ widths: RegisterColumnWidths) -> some View {
+        HStack(spacing: RegisterColumnWidths.gap) {
+            cell(row.date.text, widths.date)
+            if balance == nil { cell(row.account, widths.account) }
+            cell(row.payee, widths.payee)
+            cell(row.detail, widths.category)
+            cell(row.memo, widths.memo)
+            if columns == .signed {
+                amount(row.amount.dollars, row.amount, widths.money)
+            } else {
+                amount(row.amount < .zero ? row.amount.size : "", row.amount, widths.money)
+                amount(row.amount < .zero ? "" : row.amount.size, row.amount, widths.money)
+            }
+            if let balance = row.balance { BalanceText(money: balance).frame(width: widths.balance, alignment: .trailing) }
+        }
+        .padding(.horizontal, RegisterColumnWidths.margin)
+        .frame(height: 26)
+        .background(row.id == editor.selected ? theme.selection : theme.page)
+        .overlay(alignment: .bottom) { Divider() }
+        .contentShape(.rect)
+        .onTapGesture(count: 2) { editor.beginEditing(row.id) }
+        .simultaneousGesture(TapGesture().onEnded { editor.select(row.id) })
+        .contextMenu {
+            Button("Edit") { editor.beginEditing(row.id) }
+            Button("Delete") { editor.delete(row.id) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(row.id == editor.selected ? .isSelected : [])
+        .accessibilityAction(named: "Edit") { editor.beginEditing(row.id) }
+        .accessibilityAction(named: "Delete") { editor.delete(row.id) }
+    }
+
+    private func cell(_ text: String, _ width: CGFloat) -> some View {
+        Text(text).font(theme.ledger).foregroundStyle(theme.text).lineLimit(1).help(text).frame(width: width, alignment: .leading)
+    }
+
+    private func amount(_ text: String, _ money: Money, _ width: CGFloat) -> some View {
+        Text(text).font(theme.ledger).foregroundStyle(theme.money(money.cents)).lineLimit(1).frame(width: width, alignment: .trailing)
     }
 }
 

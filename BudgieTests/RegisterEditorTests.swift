@@ -1,0 +1,525 @@
+import AppKit
+import BudgieCore
+import SwiftUI
+import XCTest
+
+@MainActor
+final class RegisterEditorTests: XCTestCase {
+    /// A ledger in memory, with the editor on top of it.
+    @MainActor private final class Desk {
+        var ledger = Ledger()
+        var columns = AmountColumns.outAndIn
+        var failSaving = false
+        var reported: [String] = []
+        let undo = UndoManager()
+        let checking = Account(name: "Fake Checking", kind: .checking)
+        let savings = Account(name: "Fake Savings", kind: .savings)
+        let brokerage = Account(name: "Fake Brokerage", kind: .brokerage)
+        let food = BudgetCategory(name: "Fake Food"), home = BudgetCategory(name: "Fake Home Goods")
+        let investing = BudgetCategory(name: "Fake Investing")
+
+        struct Broken: Error {}
+
+        lazy var editor = RegisterEditor(
+            ledger: { self.ledger },
+            save: { change in
+                if self.failSaving { throw Broken() }
+                var new = self.ledger
+                try change(&new)
+                self.ledger = new
+            },
+            columns: { self.columns }, today: { CalendarDay("2001-03-15")! }, report: { self.reported.append($0) })
+
+        init() throws {
+            for account in [checking, savings, brokerage] { try ledger.add(account) }
+            for category in [food, home, investing] { try ledger.add(category) }
+            undo.groupsByEvent = false
+            editor.undoManager = undo
+            editor.account = checking.id
+        }
+
+        /// Types into the box with the cursor, then presses Tab.
+        func tab(_ text: String? = nil) {
+            guard let place = editor.focus.place else { return XCTFail("No box has the cursor") }
+            if let text { editor.type(text, at: place) }
+            step { _ = editor.command(.next, at: place) }
+        }
+        func step(_ work: () -> Void) {
+            undo.beginUndoGrouping()
+            work()
+            undo.endUndoGrouping()
+        }
+        var entries: [LedgerTransaction] { ledger.activeTransactions() }
+    }
+
+    func testTabbingThroughARowSavesItAndOpensTheNext() throws {
+        let desk = try Desk()
+        desk.editor.beginNew()
+        XCTAssertEqual(desk.editor.text(at: .date), "2001-03-15")
+        desk.tab("2001-03-02")
+        desk.tab("Fake Grocer")
+        desk.tab("foo")
+        desk.tab("Fake memo")
+        desk.tab("12.5")
+        desk.tab()
+        let entry = try XCTUnwrap(desk.entries.first)
+        XCTAssertEqual(entry.date.text, "2001-03-02")
+        XCTAssertEqual([entry.payee, entry.memo], ["Fake Grocer", "Fake memo"])
+        XCTAssertEqual(entry.lines, [.account(desk.checking.id, Money(cents: -1_250)), .category(desk.food.id, Money(cents: 1_250))])
+        XCTAssertNotNil(entry.enteredAt)
+        XCTAssertEqual(desk.editor.target, .new)
+        XCTAssertEqual(desk.editor.focus.place, .date)
+        XCTAssertEqual(desk.editor.text(at: .date), "2001-03-02", "The next row starts with the last date used")
+        XCTAssertEqual(desk.editor.text(at: .payee), "")
+    }
+
+    func testUndoAndRedo() throws {
+        let desk = try Desk()
+        desk.editor.beginNew()
+        for text in ["", "Fake Shop", "food", "", "", "20"] { desk.tab(text.isEmpty ? nil : text) }
+        let id = try XCTUnwrap(desk.entries.first).id
+        let row = RegisterRow.ID(transaction: id, account: desk.checking.id)
+        desk.editor.cancel()
+
+        desk.editor.beginEditing(row)
+        desk.editor.type("Fake Store", at: .payee)
+        desk.step { XCTAssertTrue(desk.editor.commit()) }
+        desk.step { desk.editor.delete(row) }
+        XCTAssertEqual(desk.entries.count, 0)
+
+        desk.undo.undo()
+        XCTAssertEqual(desk.entries.map(\.payee), ["Fake Store"])
+        desk.undo.undo()
+        XCTAssertEqual(desk.entries.map(\.payee), ["Fake Shop"])
+        desk.undo.undo()
+        XCTAssertEqual(desk.entries.count, 0)
+        desk.undo.redo()
+        desk.undo.redo()
+        XCTAssertEqual(desk.entries.map(\.payee), ["Fake Store"])
+        desk.undo.redo()
+        XCTAssertEqual(desk.entries.count, 0)
+        desk.editor.reset()
+        let after = desk.ledger
+        while desk.undo.canUndo { desk.undo.undo() }
+        XCTAssertTrue(desk.ledger == after, "Nothing left to undo once the ledger is replaced")
+        XCTAssertEqual(desk.reported, [])
+    }
+
+    func testAnUndoThatFailsCanBeTriedAgain() throws {
+        let desk = try Desk()
+        desk.editor.beginNew()
+        for text in ["", "Fake Shop", "food", "", "", "20"] { desk.tab(text.isEmpty ? nil : text) }
+        let row = RegisterRow.ID(transaction: try XCTUnwrap(desk.entries.first).id, account: desk.checking.id)
+        desk.step { desk.editor.delete(row) }
+        func failOnce(_ work: () -> Void) {
+            let before = desk.ledger
+            desk.failSaving = true
+            work()
+            RunLoop.main.run(until: .now + 0.05)
+            desk.failSaving = false
+            XCTAssertTrue(desk.ledger == before)
+        }
+        failOnce { desk.undo.undo() }
+        XCTAssertFalse(desk.undo.canRedo)
+        desk.undo.undo()
+        XCTAssertEqual(desk.entries.count, 1, "The delete is taken back on the second try")
+        failOnce { desk.undo.redo() }
+        desk.undo.redo()
+        XCTAssertEqual(desk.entries.count, 0)
+        desk.undo.undo()
+        desk.undo.undo()
+        XCTAssertEqual(desk.entries.count, 0, "Back to before it was added")
+        XCTAssertEqual(desk.reported.count, 2)
+    }
+
+    /// A failed step must never make the retry touch a different transaction.
+    func testAFailedStepLeavesItsNeighborsAlone() throws {
+        func desk() throws -> (Desk, [RegisterRow.ID]) {
+            let desk = try Desk()
+            for n in 1...4 {
+                try desk.ledger.add(LedgerTransaction(date: CalendarDay(year: 2001, month: 1, day: n)!, payee: "Fake \(n)", account: desk.checking.id,
+                                                      splits: [Split(desk.food.id, Money(cents: n))]))
+            }
+            let rows = desk.entries.map { RegisterRow.ID(transaction: $0.id, account: desk.checking.id) }
+            // One step alone, then two changes in a single step.
+            desk.step { desk.editor.delete(rows[0]) }
+            desk.step { rows[1...2].forEach { desk.editor.delete($0) } }
+            return (desk, rows)
+        }
+        func settle() { RunLoop.main.run(until: .now + 0.05) }
+        func fail(_ desk: Desk, _ work: () -> Void) {
+            desk.failSaving = true
+            work()
+            desk.failSaving = false
+        }
+
+        // A failed undo of two changes, with an older step below it.
+        var (it, rows) = try desk()
+        fail(it) { it.undo.undo() }
+        settle()
+        XCTAssertEqual(it.entries.map(\.payee), ["Fake 4"])
+        it.undo.undo()
+        XCTAssertEqual(it.entries.map(\.payee), ["Fake 2", "Fake 3", "Fake 4"])
+        // A failed undo with an undone step above it, then a failed redo with an older step below it.
+        fail(it) { it.undo.undo() }
+        settle()
+        XCTAssertEqual(it.entries.map(\.payee), ["Fake 2", "Fake 3", "Fake 4"])
+        fail(it) { it.undo.redo() }
+        settle()
+        XCTAssertEqual(it.entries.map(\.payee), ["Fake 2", "Fake 3", "Fake 4"])
+        it.undo.redo()
+        XCTAssertEqual(it.entries.map(\.payee), ["Fake 4"])
+
+        // A new change arrives before the step back does.
+        (it, rows) = try desk()
+        it.undo.undo()
+        fail(it) { it.undo.redo() }
+        it.step { it.editor.delete(rows[3]) }
+        settle()
+        XCTAssertEqual(it.entries.map(\.payee), ["Fake 2", "Fake 3"])
+
+        // So does a second undo.
+        (it, rows) = try desk()
+        fail(it) { it.undo.undo() }
+        it.undo.undo()
+        settle()
+        XCTAssertEqual(it.entries.map(\.payee), ["Fake 1", "Fake 4"])
+    }
+
+    func testUndoLeavesAnUnsavedEditAlone() throws {
+        let desk = try Desk()
+        desk.editor.beginNew()
+        for text in ["", "Fake Shop", "food", "", "", "20"] { desk.tab(text.isEmpty ? nil : text) }
+        XCTAssertNotNil(desk.editor.undoFromBoxes)
+        desk.editor.cancel()
+        desk.editor.beginEditing(.init(transaction: try XCTUnwrap(desk.entries.first).id, account: desk.checking.id))
+        XCTAssertNotNil(desk.editor.undoFromBoxes)
+        desk.editor.type("Fake Store", at: .payee)
+        XCTAssertNil(desk.editor.undoFromBoxes)
+    }
+
+    func testAShortDateStaysNearTheRowBeingEdited() throws {
+        let desk = try Desk()
+        let old = try LedgerTransaction(date: CalendarDay("2001-01-20")!, payee: "Fake Old", account: desk.checking.id, splits: [Split(desk.food.id, Money(cents: 5))])
+        try desk.ledger.add(old)
+        desk.editor.beginNew()
+        for text in ["2002-11-05", "Fake New", "food", "", "", "20"] { desk.tab(text.isEmpty ? nil : text) }
+        for (typed, saved) in [("7", "2001-01-07"), ("3-6", "2001-03-06")] {
+            desk.editor.cancel()
+            desk.editor.beginEditing(.init(transaction: old.id, account: desk.checking.id))
+            desk.editor.type(typed, at: .date)
+            desk.step { XCTAssertTrue(desk.editor.commit()) }
+            XCTAssertEqual(desk.ledger.transactions[old.id]?.date.text, saved)
+        }
+    }
+
+    func testAnArchivedAccountTakesNoNewRows() throws {
+        let desk = try Desk()
+        try desk.ledger.setArchived(true, desk.checking.id)
+        desk.editor.beginNew()
+        XCTAssertNil(desk.editor.target)
+        XCTAssertEqual(desk.reported.count, 1)
+    }
+
+    func testTransfers() throws {
+        let desk = try Desk()
+        desk.editor.beginNew()
+        desk.tab()
+        desk.tab()
+        desk.tab("savings")
+        XCTAssertEqual(desk.editor.focus.place, .memo, "Both are in the budget, so no category")
+        desk.tab()
+        desk.tab("50")
+        desk.tab()
+        XCTAssertEqual(desk.ledger.balance(of: desk.savings.id).cents, 5_000)
+
+        desk.tab()
+        desk.tab()
+        desk.tab("brokerage")
+        XCTAssertEqual(desk.editor.focus.place, .transferCategory)
+        desk.tab("invest")
+        desk.tab()
+        desk.tab("70")
+        desk.tab()
+        let entry = try XCTUnwrap(desk.entries.last { $0.lines.contains { $0.account == desk.brokerage.id } })
+        XCTAssertEqual(entry.lines.last, .both(desk.brokerage.id, desk.investing.id, Money(cents: 7_000)))
+
+        // From the tracking side, the amount is typed the other way round and the lines stay the same.
+        desk.editor.cancel()
+        desk.editor.account = desk.brokerage.id
+        desk.editor.beginEditing(.init(transaction: entry.id, account: desk.brokerage.id))
+        XCTAssertEqual(desk.editor.text(at: .inflow), "70.00")
+        XCTAssertEqual(desk.editor.text(at: .transferCategory), "Fake Investing")
+        desk.editor.type("80", at: .inflow)
+        desk.step { XCTAssertTrue(desk.editor.commit()) }
+        let saved = desk.undo.undoActionName
+        desk.editor.beginEditing(.init(transaction: entry.id, account: desk.brokerage.id))
+        let before = desk.ledger
+        XCTAssertTrue(desk.editor.commit(), "Outside an undo step, so this would stop the test if it saved")
+        XCTAssertTrue(desk.ledger == before)
+        XCTAssertEqual(desk.undo.undoActionName, saved)
+        XCTAssertEqual(desk.ledger.balance(of: desk.brokerage.id).cents, 8_000)
+        XCTAssertEqual(desk.ledger.balance(of: desk.checking.id).cents, -13_000)
+    }
+
+    func testSplits() throws {
+        let desk = try Desk()
+        desk.editor.beginNew()
+        for text in ["2001-03-01", "Fake Store", "split", "", "100", ""] { desk.tab(text.isEmpty ? nil : text) }
+        XCTAssertEqual(desk.editor.draft?.unassigned(.outAndIn)?.cents, -10_000)
+        desk.tab("food")
+        desk.tab("60")
+        desk.tab()
+        XCTAssertEqual(desk.entries.count, 0, "Not finished, so another line opens")
+        XCTAssertEqual(desk.editor.draft?.parts.count, 2)
+        XCTAssertFalse(desk.editor.commit())
+        XCTAssertNotNil(desk.editor.problem)
+        desk.tab("goods")
+        desk.tab("40")
+        desk.tab()
+        let entry = try XCTUnwrap(desk.entries.first)
+        XCTAssertEqual(entry.lines.map(\.amount.cents), [-10_000, 6_000, 4_000])
+
+        desk.editor.cancel()
+        desk.editor.beginEditing(.init(transaction: entry.id, account: desk.checking.id))
+        XCTAssertEqual(desk.editor.draft?.parts.map(\.text), ["Fake Food", "Fake Home Goods"])
+        desk.step { XCTAssertTrue(desk.editor.commit()) }
+        XCTAssertEqual(desk.entries, [entry], "Saving without a change alters nothing")
+    }
+
+    func testEveryKindOfRowCanBeOpenedAndSavedUnchanged() throws {
+        for columns in AmountColumns.allCases {
+            let desk = try Desk()
+            desk.columns = columns
+            desk.ledger = try FakeDataGenerator(seed: 3).year(purchasesPerMonth: 2)
+            desk.editor.account = nil
+            let before = desk.ledger
+            for row in before.register() {
+                desk.editor.beginEditing(row.id)
+                let draft = try XCTUnwrap(desk.editor.draft)
+                let same = try draft.transaction(columns, near: CalendarDay("2001-01-01")!, enteredAt: .now, in: before)
+                let old = try XCTUnwrap(before.transactions[row.id.transaction])
+                XCTAssertEqual(Set(same.lines), Set(old.lines))
+                XCTAssertEqual([same.payee, same.memo, same.date.text], [old.payee, old.memo, old.date.text])
+                XCTAssertEqual(same.enteredAt, old.enteredAt)
+            }
+            desk.editor.cancel()
+            XCTAssertTrue(desk.ledger == before)
+        }
+    }
+
+    func testProblemsKeepTheRowOpen() throws {
+        let desk = try Desk()
+        desk.editor.beginNew()
+        XCTAssertFalse(desk.editor.commit())
+        XCTAssertEqual(desk.editor.focus.place, .category)
+        let noSuchDay = "2001-02-30"
+        for (place, bad) in [(EntryPlace.date, noSuchDay), (.outflow, "abc"), (.outflow, "-5")] {
+            let good = desk.editor.text(at: place)
+            desk.editor.type("Fake Food", at: .category)
+            _ = desk.editor.command(.next, at: .category)
+            desk.editor.type(bad, at: place)
+            XCTAssertFalse(desk.editor.commit())
+            XCTAssertEqual(desk.editor.focus.place, place)
+            desk.editor.type(good, at: place)
+        }
+        desk.editor.type("5", at: .outflow)
+        desk.editor.type("5", at: .inflow)
+        XCTAssertFalse(desk.editor.leave(), "Both columns")
+        desk.editor.type("", at: .inflow)
+        desk.failSaving = true
+        XCTAssertFalse(desk.editor.leave())
+        XCTAssertEqual(desk.editor.problem, "The change couldn't be saved. Nothing was changed.")
+        XCTAssertEqual(desk.editor.text(at: .outflow), "5", "What was typed is still there")
+        desk.failSaving = false
+        desk.step { XCTAssertTrue(desk.editor.leave()) }
+        XCTAssertEqual(desk.entries.count, 1)
+        XCTAssertNil(desk.editor.target)
+        desk.editor.beginNew()
+        XCTAssertTrue(desk.editor.leave(), "An untouched row just closes")
+        XCTAssertEqual(desk.entries.count, 1)
+    }
+
+    func testANewCategoryFromTheRow() throws {
+        let desk = try Desk()
+        desk.editor.beginNew()
+        desk.tab()
+        desk.tab()
+        desk.tab("Fake Pay")
+        XCTAssertEqual(desk.editor.newCategory?.name, "Fake Pay", "Nothing matches, so Tab offers to add it")
+        desk.editor.newCategory?.name = "fake food"
+        desk.editor.addCategory()
+        XCTAssertNotNil(desk.editor.newCategory?.problem)
+        desk.editor.newCategory?.name = "Fake Pay"
+        desk.editor.newCategory?.isIncome = true
+        desk.editor.addCategory()
+        XCTAssertNil(desk.editor.newCategory)
+        XCTAssertEqual(desk.editor.focus.place, .memo)
+        XCTAssertEqual(desk.ledger.categories.values.first { $0.name == "Fake Pay" }?.kind, .income)
+        desk.editor.type("3", at: .inflow)
+        desk.step { XCTAssertTrue(desk.editor.commit()) }
+    }
+
+    func testSuggestions() throws {
+        let desk = try Desk()
+        desk.editor.beginNew()
+        desk.editor.focused(.category)
+        XCTAssertEqual(desk.editor.suggestions.map(\.name), [
+            "Fake Food", "Fake Home Goods", "Fake Investing", "Transfer: Fake Brokerage", "Transfer: Fake Savings", "Split", "+ New Category"])
+        XCTAssertNil(desk.editor.highlighted)
+        desk.editor.type("goo", at: .category)
+        XCTAssertEqual(desk.editor.suggestions.map(\.name), ["Fake Home Goods", "+ New Category"])
+        XCTAssertEqual(desk.editor.highlighted, 0)
+        desk.editor.type("Fake Foodie", at: .payee)
+        desk.editor.focused(.payee)
+        XCTAssertNil(desk.editor.highlighted, "A new payee is never replaced by an old one")
+
+        desk.editor.type("food", at: .category)
+        _ = desk.editor.command(.next, at: .category)
+        _ = desk.editor.command(.previous, at: .memo)
+        XCTAssertEqual(desk.editor.focus.place, .category)
+        XCTAssertEqual(desk.editor.suggestions, [], "Already chosen, so nothing opens")
+        _ = desk.editor.command(.down, at: .category)
+        XCTAssertEqual(desk.editor.suggestions.count, 7)
+    }
+
+    func testListKeys() throws {
+        let desk = try Desk()
+        for n in 1...3 {
+            try desk.ledger.add(LedgerTransaction(date: CalendarDay(year: 2001, month: 1, day: n)!, payee: "Fake \(n)", account: desk.checking.id,
+                                                  splits: [Split(desk.food.id, Money(cents: n))]))
+        }
+        func press(_ command: RegisterEditor.Command) { desk.step { _ = desk.editor.listCommand(command, rows: desk.ledger.register(for: desk.checking.id)) } }
+        press(.down)
+        press(.down)
+        press(.delete)
+        XCTAssertEqual(desk.entries.map(\.payee), ["Fake 1", "Fake 3"])
+        XCTAssertEqual(desk.editor.selected?.transaction, desk.entries.first?.id, "The next one down is selected")
+        press(.submit)
+        XCTAssertEqual(desk.editor.text(at: .payee), "Fake 1")
+    }
+
+    func testTypedAmountsAndDates() {
+        for (text, cents) in [("12", 1_200), ("1,234.5", 123_450), ("$.05", 5), (" -$3.20 ", -320), ("$-3", -300), ("−4", -400), ("0", 0), ("7.", 700)] {
+            XCTAssertEqual(Money(typed: text)?.cents, cents, text)
+        }
+        for text in ["", ".", "$", "1.234", "1,5", "12,34", "1.2.3", "abc", "1e3", "٣", "10 5", "--1", "9999999999999"] { XCTAssertNil(Money(typed: text), text) }
+        for cents in [0, 5, -5, 123_456, -100] { XCTAssertEqual(Money(typed: Money(cents: cents).plain)?.cents, cents) }
+
+        let near = CalendarDay("2001-03-15")!
+        let ways = [
+            "2001-01-31",
+            "1/31/2001",
+            "1/31/01",
+            "1/31",
+            "01-31",
+        ]
+        for way in ways { XCTAssertEqual(CalendarDay(typed: way, near: near)?.text, "2001-01-31", way) }
+        XCTAssertEqual(CalendarDay(typed: "7", near: near)?.text, "2001-03-07")
+        let notDates = [
+            "",
+            "x",
+            "2/30",
+            "13/1",
+            "1/2/3",
+            "1//2",
+            "1/31/200",
+        ]
+        for text in notDates { XCTAssertNil(CalendarDay(typed: text, near: near), text) }
+    }
+
+    // MARK: Real key presses in the real screen
+
+    private struct Host: View {
+        @ObservedObject var editor: RegisterEditor
+        let desk: () -> Ledger
+        var body: some View {
+            RegisterScreen(editor: editor, title: "Fake Checking", balance: .zero, rows: desk().register(for: editor.account),
+                           ledger: desk(), search: .constant(""))
+        }
+    }
+    private final class KeyWindow: NSWindow {
+        override var canBecomeKey: Bool { true }
+    }
+
+    func testTypingWithTheKeyboard() throws { try typeWithTheKeyboard(pause: 0.03) }
+
+    /// Every key arrives before the screen has caught up with the last one.
+    func testTypingFasterThanTheScreen() throws { try typeWithTheKeyboard(pause: 0) }
+
+    private func typeWithTheKeyboard(pause: Double) throws {
+        let desk = try Desk()
+        let window = KeyWindow(contentRect: .init(x: 0, y: 0, width: 1000, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Host(editor: desk.editor, desk: { desk.ledger }))
+        func wait(_ done: () -> Bool = { false }, _ seconds: Double = 0.03) {
+            let end = Date.now.addingTimeInterval(seconds)
+            while !done() && Date.now < end { RunLoop.main.run(until: .now + 0.01) }
+        }
+        func press(_ text: String, _ code: UInt16 = 0, _ flags: NSEvent.ModifierFlags = []) {
+            window.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
+                                              context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
+            if pause > 0 { wait({ false }, pause) }
+        }
+        func type(_ text: String) { for letter in text { press(String(letter)) } }
+        func typing() -> Bool { window.firstResponder is NSTextView }
+        wait({ false }, 0.3)
+        desk.undo.groupsByEvent = true
+        desk.editor.undoManager = desk.undo
+        desk.editor.beginNew()
+        wait(typing, 2)
+        XCTAssertTrue(typing(), "The new row has the cursor")
+
+        for (payee, cents) in [("Fake A", "10"), ("Fake B", "20"), ("Fake C", "30")] {
+            press("\t", 48)
+            type(payee)
+            press("\t", 48)
+            type("food")
+            press("\t", 48)
+            press("\t", 48)
+            type(cents)
+            press("\t", 48)
+            press("\t", 48)
+        }
+        XCTAssertEqual(Set(desk.entries.map(\.payee)), ["Fake A", "Fake B", "Fake C"])
+        XCTAssertEqual(desk.ledger.balance(of: desk.checking.id).cents, -6_000)
+
+        // Command-Z takes back the typing first, then the last row saved.
+        press("\t", 48)
+        type("x")
+        wait({ false }, 0.05)
+        XCTAssertEqual(desk.editor.text(at: .payee), "x")
+        func undo() {
+            XCTAssertTrue(window.firstResponder?.tryToPerform(Selector(("undo:")), with: nil) == true)
+            wait({ false }, 0.05)
+        }
+        undo()
+        XCTAssertEqual(desk.editor.text(at: .payee), "")
+        XCTAssertEqual(desk.entries.count, 3)
+        // With no pauses at all, macOS counts every row as one step.
+        if pause > 0 {
+            undo()
+            XCTAssertEqual(desk.entries.count, 2)
+            XCTAssertEqual(desk.editor.target, .new)
+        }
+        press("\u{19}", 48, .shift)
+        wait({ false }, 0.05)
+        XCTAssertEqual(desk.editor.focus.place, .date)
+        press("\u{1b}", 53)
+        XCTAssertNil(desk.editor.target)
+        wait({ !typing() }, 1)
+        XCTAssertFalse(typing())
+
+        // The list has the keys now.
+        press("\u{F701}", 125, [.function, .numericPad])
+        press("\r", 36)
+        wait(typing, 1)
+        XCTAssertTrue(typing(), "Return opens the selected row")
+        type(" 2")
+        press("\r", 36)
+        wait({ false }, 0.05)
+        XCTAssertEqual(desk.entries.filter { $0.payee.hasSuffix("2") }.count, 1)
+        XCTAssertNil(desk.editor.target)
+        window.contentView = nil
+    }
+}

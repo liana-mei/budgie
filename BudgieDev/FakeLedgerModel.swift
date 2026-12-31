@@ -31,10 +31,11 @@ final class FakeLedgerModel: ObservableObject {
     /// Set when the saved ledger can't be opened. Only restoring a backup is possible then.
     @Published private(set) var openingProblem: StorageError?
 
-    @Published var screen = Screen.allTransactions {
+    @Published private(set) var screen = Screen.allTransactions {
         didSet {
             guard screen != oldValue else { return }
             search = ""
+            editor.select(nil)
             loadRegister()
         }
     }
@@ -48,6 +49,15 @@ final class FakeLedgerModel: ObservableObject {
     @Published var notice: String?
     /// The last export, so the message can offer to show it.
     @Published var exported: URL?
+
+    private(set) lazy var editor = RegisterEditor(
+        ledger: { [weak self] in self?.ledger ?? Ledger() },
+        save: { [weak self] in try self?.save($0) },
+        columns: { UserDefaults.standard.string(forKey: AmountColumns.settingName).flatMap(AmountColumns.init) ?? .outAndIn },
+        today: { .today() },
+        report: { [weak self] in self?.notice = $0 })
+
+    var ledger: Ledger { store?.ledger ?? Ledger() }
 
     private let folder: URL
     private let appID: String
@@ -71,18 +81,21 @@ final class FakeLedgerModel: ObservableObject {
         refresh()
     }
 
-    func addPurchase() {
-        attempt {
-            guard let store,
-                  let account = store.ledger.accounts.values.first(where: { $0.kind == .creditCard }),
-                  let category = store.ledger.categories.values.filter({ $0.kind == .spending }).min(by: { $0.name < $1.name })
-            else { return }
-            try store.change {
-                try $0.add(LedgerTransaction(date: CalendarDay(year: 2001, month: 12, day: 31)!, payee: "Fake New Purchase",
-                                             account: account.id, splits: [Split(category.id, Money(cents: .random(in: 100...9_999)))],
-                                             enteredAt: .now))
-            }
-        }
+    /// Goes there unless a half-typed row needs fixing first.
+    func go(to new: Screen) {
+        if editor.leave() { screen = new }
+    }
+
+    func newTransaction() {
+        if screen == .settings { go(to: .allTransactions) }
+        search = ""
+        editor.beginNew()
+    }
+
+    private func save(_ change: (inout Ledger) throws -> Void) throws {
+        guard let store else { throw StorageError.cannotSave }
+        defer { refresh() }
+        try store.change(change)
     }
 
     // MARK: Backup and export
@@ -106,6 +119,8 @@ final class FakeLedgerModel: ObservableObject {
                 store = try LedgerStore.recover(from: source, folder: folder, appID: appID)
                 openingProblem = nil
             }
+            // The undo steps belong to the old data. A restore that fails keeps them.
+            editor.reset()
         }
     }
 
@@ -212,14 +227,21 @@ final class FakeLedgerModel: ObservableObject {
 
     private func loadRegister() {
         switch screen {
-        case .allTransactions: register = store?.ledger.register() ?? []
-        case .account(let id): register = store?.ledger.register(for: id) ?? []
-        case .settings: register = []
+        case .allTransactions:
+            register = ledger.register()
+            editor.account = nil
+        case .account(let id):
+            register = ledger.register(for: id)
+            editor.account = id
+        case .settings:
+            register = []
         }
         filterRows()
     }
 
     private func filterRows() {
-        rows = search.isEmpty ? register : register.filter { $0.matches(search) }
+        rows = search.isEmpty ? register : register.filter { $0.matches(search) || editor.target == .row($0.id) }
     }
 }
+
+extension StorageError: DetailFreeError {}
