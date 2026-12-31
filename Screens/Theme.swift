@@ -35,11 +35,10 @@ struct Theme: Sendable {
     // MARK: What screens use
 
     var navigation: Font { font(navigationFace, baseSize) }
-    var navigationHeading: Font { font(navigationFace, baseSize - 1).weight(.semibold) }
     var title: Font { font(headerFace, baseSize + 9).weight(.semibold) }
     var body: Font { font(headerFace, baseSize) }
-    var ledger: Font { font(ledgerFace, baseSize) }
-    var ledgerTotal: Font { font(ledgerFace, baseSize + 5).weight(.bold) }
+    var ledger: Font { font(ledgerFace, baseSize).weight(.light) }
+    var ledgerTotal: Font { font(ledgerFace, baseSize + 5).weight(.regular) }
 
     var text: Color { color(textShade) }
     var quiet: Color { color(quietShade) }

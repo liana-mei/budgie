@@ -26,13 +26,10 @@ struct Sidebar: View {
                             .tag(Screen.account(row.id))
                     }
                 } header: {
-                    HStack {
-                        Text(group.name)
-                        Spacer()
-                        Text(group.total.dollars)
-                    }
-                    .font(theme.navigationHeading)
-                    .foregroundStyle(theme.quiet)
+                    // The same size as the accounts, so the decimal points line up. Capitals and color set it apart.
+                    line(group.name, group.total)
+                        .textCase(.uppercase)
+                        .foregroundStyle(theme.accent)
                 }
             }
         }
