@@ -1,21 +1,9 @@
-/// One made-up transaction, seen from one account. The real ledger model arrives in step 1.2.
-struct FakeTransaction: Identifiable, Equatable, Sendable {
-    let id: Int
-    let date: String
-    let account: String
-    let payee: String
-    /// Nil for a transfer between two accounts.
-    let category: String?
-    /// Positive adds to the account. Never a decimal.
-    let cents: Int
-}
+import BudgieCore
+import Foundation
 
 /// Makes a year of made-up activity in the format the commit scan allows: dates in 2001,
-/// and "Fake" in every name. The same seed always gives the same rows.
+/// and "Fake" in every name. The same seed always gives the same ledger, IDs included.
 struct FakeDataGenerator: Sendable {
-    static let checking = "Fake Checking"
-    static let card = "Fake Card"
-
     private struct Shop {
         let payee: String
         let category: String
@@ -33,53 +21,80 @@ struct FakeDataGenerator: Sendable {
 
     let seed: UInt64
 
-    /// Every month has pay, rent, a card payment, a refund, and two identical coffees on one day,
-    /// because later steps must keep both coffees.
-    func year(purchasesPerMonth: Int = 20) -> [FakeTransaction] {
+    /// Every month has pay, rent, a split purchase, a refund, a card payment, an investment and a new
+    /// brokerage balance. It also has two identical coffees on one day, because imports must keep both.
+    func year(purchasesPerMonth: Int = 20) throws(LedgerError) -> Ledger {
         var random = SeededRandom(seed: seed)
-        var drafts: [FakeTransaction] = []
+        var ledger = Ledger()
+
+        func account(_ name: String, _ kind: Account.Kind, opening cents: Int) throws(LedgerError) -> RecordID<Account> {
+            let new = Account(id: .init(random.uuid()), name: name, kind: kind)
+            try ledger.add(new)
+            try ledger.setOpeningBalance(id: .init(random.uuid()), of: new.id, to: Money(cents: cents), on: Self.day(1, 1))
+            return new.id
+        }
+        let checking = try account("Fake Checking", .checking, opening: 250_000)
+        let card = try account("Fake Card", .creditCard, opening: -40_000)
+        let brokerage = try account("Fake Brokerage", .brokerage, opening: 900_000)
+
+        var categories: [String: RecordID<BudgetCategory>] = [:]
+        func category(_ name: String, isIncome: Bool = false) throws(LedgerError) -> RecordID<BudgetCategory> {
+            if let known = categories[name] { return known }
+            let new = BudgetCategory(id: .init(random.uuid()), name: name, isIncome: isIncome)
+            try ledger.add(new)
+            categories[name] = new.id
+            return new.id
+        }
+
+        func enter(_ date: CalendarDay, _ account: RecordID<Account>, _ payee: String,
+                   _ splits: [(category: String, cents: Int)], isIncome: Bool = false) throws(LedgerError) {
+            var lines: [Split] = []
+            for split in splits {
+                lines.append(Split(try category(split.category, isIncome: isIncome), Money(cents: split.cents)))
+            }
+            try ledger.add(LedgerTransaction(id: .init(random.uuid()), date: date, payee: payee, account: account, splits: lines))
+        }
 
         for month in 1...12 {
-            func add(_ day: Int, _ account: String, _ payee: String, _ category: String?, _ cents: Int) {
-                drafts.append(FakeTransaction(
-                    id: drafts.count, date: Self.date(month, day),
-                    account: account, payee: payee, category: category, cents: cents))
+            for day in [1, 15] {
+                try enter(Self.day(month, day), checking, "Fake Employer", [("Fake Salary", -240_000)], isIncome: true)
             }
-
-            for day in [1, 15] { add(day, Self.checking, "Fake Employer", "Fake Salary", 240_000) }
-            add(3, Self.checking, "Fake Landlord", "Fake Rent", -145_000)
+            try enter(Self.day(month, 3), checking, "Fake Landlord", [("Fake Rent", 145_000)])
 
             let coffee = Int.random(in: 350...650, using: &random)
-            let coffeeDay = Int.random(in: 1...28, using: &random)
-            for _ in 1...2 { add(coffeeDay, Self.card, "Fake Coffee", "Fake Dining", -coffee) }
+            let coffeeDay = Self.day(month, .random(in: 1...28, using: &random))
+            for _ in 1...2 { try enter(coffeeDay, card, "Fake Coffee", [("Fake Dining", coffee)]) }
 
             for _ in 0..<max(0, purchasesPerMonth) {
                 let shop = Self.shops.randomElement(using: &random)!
-                let account = Int.random(in: 1...4, using: &random) == 1 ? Self.checking : Self.card
-                add(Int.random(in: 1...28, using: &random), account, shop.payee, shop.category,
-                    -Int.random(in: shop.cents, using: &random))
+                let account = Int.random(in: 1...4, using: &random) == 1 ? checking : card
+                try enter(Self.day(month, .random(in: 1...28, using: &random)), account, shop.payee,
+                          [(shop.category, .random(in: shop.cents, using: &random))])
             }
 
-            add(20, Self.card, "Fake Outfitter", "Fake Clothing", Int.random(in: 1_000...5_000, using: &random))
+            try enter(Self.day(month, 12), card, "Fake Superstore", [
+                ("Fake Groceries", .random(in: 2_000...9_000, using: &random)),
+                ("Fake Household", .random(in: 1_000...3_000, using: &random)),
+            ])
+            try enter(Self.day(month, 20), card, "Fake Outfitter", [("Fake Clothing", -.random(in: 1_000...5_000, using: &random))])
 
-            let payment = Int.random(in: 20_000...90_000, using: &random)
-            add(25, Self.checking, "Fake Card Payment", nil, -payment)
-            add(26, Self.card, "Fake Card Payment", nil, payment)
+            try ledger.transfer(
+                id: .init(random.uuid()), Money(cents: .random(in: 60_000...90_000, using: &random)),
+                from: checking, to: card, on: Self.day(month, 25), payee: "Fake Card Payment")
+            try ledger.transfer(
+                id: .init(random.uuid()), Money(cents: 50_000), from: checking, to: brokerage,
+                category: try category("Fake Investing"), on: Self.day(month, 26), payee: "Fake Transfer")
+
+            let date = Self.day(month, 28)
+            let drift = Money(cents: .random(in: -20_000...30_000, using: &random))
+            try ledger.updateBalance(id: .init(random.uuid()), of: brokerage,
+                                     to: ledger.balance(of: brokerage, through: date) + drift, on: date)
         }
-
-        // Dates sort as text. The original order breaks ties, so the result never varies.
-        return drafts
-            .sorted { ($0.date, $0.id) < ($1.date, $1.id) }
-            .enumerated()
-            .map { index, row in
-                FakeTransaction(id: index, date: row.date, account: row.account,
-                                payee: row.payee, category: row.category, cents: row.cents)
-            }
+        return ledger
     }
 
-    private static func date(_ month: Int, _ day: Int) -> String {
-        func two(_ n: Int) -> String { n < 10 ? "0\(n)" : "\(n)" }
-        return "2001-\(two(month))-\(two(day))"
+    private static func day(_ month: Int, _ day: Int) -> CalendarDay {
+        CalendarDay(year: 2001, month: month, day: day)!
     }
 }
 
@@ -95,5 +110,13 @@ struct SeededRandom: RandomNumberGenerator {
         z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
         z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
         return z ^ (z >> 31)
+    }
+
+    /// A normal-looking random UUID that is the same for the same seed.
+    mutating func uuid() -> UUID {
+        var bytes = (0..<16).map { _ in UInt8.random(in: .min ... .max, using: &self) }
+        bytes[6] = bytes[6] & 0x0F | 0x40
+        bytes[8] = bytes[8] & 0x3F | 0x80
+        return bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
     }
 }
