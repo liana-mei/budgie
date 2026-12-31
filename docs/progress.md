@@ -7,7 +7,10 @@ Update this file in the same pull request as the work. The spec says what each s
 - [x] Phase 1.1: two app targets, fake data generator, build review in Xcode
 - [x] Phase 1.2: core ledger
 - [x] Phase 1.3: storage, backup, export, restore
-- [ ] Phase 1.4: accounts, register, transaction entry
+- [x] Phase 1.4a: theme, account list, register
+- [ ] Phase 1.4b: categories: nesting, order, colors, Settings page
+- [ ] Phase 1.4c: adding and editing accounts and transactions
+- [ ] Phase 1.4d: CSV export, export reminder, starting over
 - [ ] Phase 1.5: CSV import
 - [ ] Phase 1.6: reconciliation, scheduled transactions
 
@@ -19,9 +22,9 @@ Update this file in the same pull request as the work. The spec says what each s
 - Storage uses the SQLite built into macOS. The app holds the whole ledger in memory and saves each change before showing it.
 - The table of lines for searching isn't built yet. Add it when a screen needs it.
 - Only Budgie Dev may open and save files you pick. Give Budgie the same permission when it gets export and restore.
-- For step 1.4: the plain CSV export with its warning, and the reminder to keep an encrypted export elsewhere.
-- For step 1.4: if the ledger is missing and there is no backup or export to restore, the app has no way to start over. Add one that asks first and keeps the old files.
-- Budgie doesn't link Core or Storage yet. It will once it has something to show.
+- For step 1.4d: the plain CSV export with its warning, and the reminder to keep an encrypted export elsewhere.
+- For step 1.4d: if the ledger is missing and there is no backup or export to restore, the app has no way to start over. Add one that asks first and keeps the old files.
+- The Screens folder is shared code, but only Budgie Dev uses it so far. Budgie doesn't link Core or Storage yet. It will once it has something to show.
 - Merging accounts or categories isn't built yet. It needs storage first.
 - Adding a transaction dated before a tracking account's last balance update shifts the balance after it. Step 1.6 should handle this along with stored statement balances.
 - Both apps are left out of test builds on purpose. Xcode gives an app built for testing permission to read the whole disk.

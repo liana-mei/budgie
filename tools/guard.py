@@ -82,7 +82,7 @@ IGNORED_OK = re.compile(r"^(\.build/|DerivedData/|Budgie\.xcodeproj/(.*/)?xcuser
 INVENTORY = {
     "network": r"URLSession|URLRequest|NWConnection|NWListener|CFNetwork|CFStream|WKWebView|WebSocket|ASWebAuthentication|contentsOf:|AsyncImage|nw_connection|\bsocket\(|https?://|import Network|network\.(client|server)",
     "logging": r"\bprint\(|debugPrint\(|\bdump\(|NSLog|os_log|\bLogger\(|\blog(ger)?\.(\w+)\(|OSLog|fatalError\(|preconditionFailure\(|assertionFailure\(|MetricKit|Sentry|Crashlytics|privacy:\s*\.public",
-    "export": r"\.write\(to|createFile|FileHandle|NSSavePanel|fileExporter|ShareLink|NSSharingService|NSPasteboard|UserDefaults|NSUserActivity|CoreSpotlight|CSSearchable|AppIntent|NSAppleScript|UNUserNotification|CKRecord|encryptedValues",
+    "export": r"\.write\(to|createFile|FileHandle|NSSavePanel|fileExporter|ShareLink|NSSharingService|NSPasteboard|UserDefaults|AppStorage|SceneStorage|NSUserActivity|CoreSpotlight|CSSearchable|AppIntent|NSAppleScript|UNUserNotification|CKRecord|encryptedValues",
     "dependencies": r"\.package\(|\.binaryTarget|XCRemoteSwiftPackageReference|shellScript|\.plugin\(|dlopen|\bProcess\(\)|PrivateCloudCompute|LanguageModelExecutor",
 }
 INVENTORY_FILES = re.compile(r"(^|/)(Package\.(swift|resolved)|Podfile|Cartfile|project\.pbxproj)$|\.entitlements$|Info\.plist$|\.xcconfig$|\.sh$")

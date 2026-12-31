@@ -10,6 +10,7 @@ struct BudgieDevApp: App {
         Window("Budgie Dev", id: "main") {
             FakeLedgerView(model: model)
         }
+        .defaultSize(width: 1280, height: 760)
         .commands {
             // Settings is a screen in the main window, not a window of its own.
             CommandGroup(replacing: .appSettings) {
