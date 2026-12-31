@@ -6,6 +6,7 @@ public struct Backup: Identifiable, Hashable, Sendable {
     static let dailyKept = 30
     static let beforeRestoreKept = 5
     private static let beforeRestorePrefix = "before-restore-"
+    private static let beforeUpgradePrefix = "before-upgrade-"
 
     let file: URL
     private var name: String { file.deletingPathExtension().lastPathComponent }
@@ -13,7 +14,12 @@ public struct Backup: Identifiable, Hashable, Sendable {
     public var id: String { name }
     public var isDaily: Bool { CalendarDay(name) != nil }
     /// A date, with no data from the ledger.
-    public var title: String { isDaily ? name : "Before a restore, \(name.suffix(10))" }
+    public var title: String {
+        if isDaily { name } else {
+            "Before \(name.hasPrefix(Self.beforeUpgradePrefix) ? "an upgrade" : "a restore"), \(name.suffix(10))"
+        }
+    }
+    private var isBeforeRestore: Bool { name.hasPrefix(Self.beforeRestorePrefix) }
 
     static func folder(in storage: URL) -> URL { storage.appending(path: "Backups", directoryHint: .isDirectory) }
 
@@ -21,7 +27,12 @@ public struct Backup: Identifiable, Hashable, Sendable {
     static func all(in storage: URL) -> [Backup] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder(in: storage), includingPropertiesForKeys: nil)) ?? []
         let backups = files.filter { $0.pathExtension == "sqlite" }.map(Backup.init).sorted { $0.name > $1.name }
-        return backups.filter(\.isDaily) + backups.filter { $0.name.hasPrefix(beforeRestorePrefix) }
+        return backups.filter(\.isDaily) + backups.filter(\.isBeforeRestore) + backups.filter { $0.name.hasPrefix(beforeUpgradePrefix) }
+    }
+
+    /// The data exactly as an older version of the app left it. These are never removed.
+    static func beforeUpgrade(_ day: CalendarDay, in storage: URL) -> Backup {
+        Backup(file: folder(in: storage).appending(path: "\(beforeUpgradePrefix)\(UUID().uuidString)-\(day.text).sqlite"))
     }
 
     static func daily(_ day: CalendarDay, in storage: URL) -> Backup {
@@ -30,7 +41,7 @@ public struct Backup: Identifiable, Hashable, Sendable {
 
     /// Numbered, so two restores on one day keep both copies.
     static func beforeRestore(_ day: CalendarDay, in storage: URL) -> Backup {
-        let last = all(in: storage).filter { !$0.isDaily }.compactMap { Int($0.name.dropFirst(beforeRestorePrefix.count).prefix(6)) }.max() ?? 0
+        let last = all(in: storage).filter(\.isBeforeRestore).compactMap { Int($0.name.dropFirst(beforeRestorePrefix.count).prefix(6)) }.max() ?? 0
         let number = String(last + 1)
         let padded = String(repeating: "0", count: max(0, 6 - number.count)) + number
         return Backup(file: folder(in: storage).appending(path: "\(beforeRestorePrefix)\(padded)-\(day.text).sqlite"))
@@ -66,7 +77,7 @@ public struct Backup: Identifiable, Hashable, Sendable {
     /// when the Mac's clock was wrong. They are left alone and don't count, so they can't push out good ones.
     static func removeOld(in storage: URL, asOf today: CalendarDay) {
         let backups = all(in: storage)
-        let old = backups.filter { $0.isDaily && $0.name <= today.text }.dropFirst(dailyKept) + backups.filter { !$0.isDaily }.dropFirst(beforeRestoreKept)
+        let old = backups.filter { $0.isDaily && $0.name <= today.text }.dropFirst(dailyKept) + backups.filter(\.isBeforeRestore).dropFirst(beforeRestoreKept)
         for backup in old { try? FileManager.default.removeItem(at: backup.file) }
     }
 }

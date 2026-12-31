@@ -32,22 +32,36 @@ enum Schema {
             isDeleted INTEGER NOT NULL
         ) STRICT;
         """,
+        // Milliseconds since 1970.
+        "ALTER TABLE transactions ADD COLUMN enteredAt INTEGER",
     ]
 
-    /// Checks the file is sound and one of ours, then brings it up to date.
-    static func prepare(_ database: Database) throws(StorageError) {
+    /// Checks the file is sound and one of ours, then brings it up to date. Tests can stop at an older version.
+    static func prepare(_ database: Database, upTo target: Int? = nil) throws(StorageError) {
+        let version = try check(database), target = target ?? versions.count
+        guard version < target else { return }
+        try database.atomically { () throws(StorageError) in
+            for sql in versions[version..<target] { try database.execute(sql) }
+            try database.execute("PRAGMA application_id = \(applicationID)")
+            try database.execute("PRAGMA user_version = \(target)")
+        }
+    }
+
+    /// Whether this holds data that `prepare` would change.
+    static func needsUpgrade(_ database: Database) throws(StorageError) -> Bool {
+        (1..<versions.count).contains(try check(database))
+    }
+
+    /// Returns the version.
+    private static func check(_ database: Database) throws(StorageError) -> Int {
         guard try database.rows("PRAGMA integrity_check") == [[.text("ok")]] else { throw .damaged }
         let version = try number(database, "PRAGMA user_version")
         let tables = try number(database, "SELECT count(*) FROM sqlite_schema")
         let owner = try number(database, "PRAGMA application_id")
         guard owner == applicationID || (owner == 0 && version == 0 && tables == 0) else { throw .damaged }
         guard version <= versions.count else { throw .newerVersion }
-        guard version >= 0, version < versions.count else { return }
-        try database.atomically { () throws(StorageError) in
-            for sql in versions[version...] { try database.execute(sql) }
-            try database.execute("PRAGMA application_id = \(applicationID)")
-            try database.execute("PRAGMA user_version = \(versions.count)")
-        }
+        guard version >= 0 else { throw .damaged }
+        return version
     }
 
     private static func number(_ database: Database, _ sql: String) throws(StorageError) -> Int {
@@ -70,9 +84,11 @@ enum Schema {
             ])
         }
         for entry in new.transactions.values where old.transactions[entry.id] != entry {
-            try database.rows("INSERT OR REPLACE INTO transactions (id, date, payee, memo, lines, isDeleted) VALUES (?, ?, ?, ?, ?, ?)", [
+            try database.rows("""
+                INSERT OR REPLACE INTO transactions (id, date, payee, memo, lines, isDeleted, enteredAt) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, [
                 .text(entry.id.uuid.uuidString), .text(entry.date.text), .text(entry.payee), .text(entry.memo),
-                .text(try encode(entry.lines)), .flag(entry.isDeleted),
+                .text(try encode(entry.lines)), .flag(entry.isDeleted), try milliseconds(entry.enteredAt),
             ])
         }
     }
@@ -99,17 +115,25 @@ enum Schema {
             categories.append(BudgetCategory(id: .init(id), name: name, isIncome: isIncome, isArchived: isArchived))
         }
         var transactions: [LedgerTransaction] = []
-        for row in try database.rows("SELECT id, date, payee, memo, lines, isDeleted FROM transactions") {
+        for row in try database.rows("SELECT id, date, payee, memo, lines, isDeleted, enteredAt FROM transactions") {
             guard let id = row[0].uuid, let date = row[1].text.flatMap({ CalendarDay($0) }), let payee = row[2].text,
                   let memo = row[3].text, let lines = row[4].text, let isDeleted = row[5].flag else { throw .damaged }
+            let enteredAt = row[6].integer.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+            guard enteredAt != nil || row[6] == .null else { throw .damaged }
             do {
                 transactions.append(try LedgerTransaction(id: .init(id), date: date, payee: payee, memo: memo,
-                                                          lines: decode(lines), isDeleted: isDeleted))
+                                                          lines: decode(lines), enteredAt: enteredAt, isDeleted: isDeleted))
             } catch { throw .damaged }
         }
         do {
             return try Ledger(accounts: accounts, categories: categories, transactions: transactions)
         } catch { throw .damaged }
+    }
+
+    private static func milliseconds(_ date: Date?) throws(StorageError) -> Database.Value {
+        guard let date else { return .null }
+        guard let whole = Int(exactly: (date.timeIntervalSince1970 * 1000).rounded()) else { throw .cannotSave }
+        return .integer(whole)
     }
 
     // MARK: Lines. All of a transaction's lines are one field, so a sync can never mix two versions of a split.

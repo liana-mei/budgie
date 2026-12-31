@@ -28,7 +28,7 @@ final class FakeLedgerModel: ObservableObject {
     }
 
     enum PassphraseUse: Identifiable {
-        case export
+        case export(URL)
         case restore(Data)
 
         var id: Bool { isExport }
@@ -47,6 +47,8 @@ final class FakeLedgerModel: ObservableObject {
     @Published var repeated = ""
     @Published var backupToRestore: Backup?
     @Published var notice: String?
+    /// The last export, so the message can offer to show it.
+    @Published var exported: URL?
 
     private let folder: URL
     private let appID: String
@@ -76,7 +78,8 @@ final class FakeLedgerModel: ObservableObject {
             else { return }
             try store.change {
                 try $0.add(LedgerTransaction(date: CalendarDay(year: 2001, month: 12, day: 31)!, payee: "Fake New Purchase",
-                                             account: account.id, splits: [Split(category.id, Money(cents: .random(in: 100...9_999)))]))
+                                             account: account.id, splits: [Split(category.id, Money(cents: .random(in: 100...9_999)))],
+                                             enteredAt: .now))
             }
         }
     }
@@ -105,6 +108,28 @@ final class FakeLedgerModel: ObservableObject {
         }
     }
 
+    /// Asks where to save first, from the menu, so nothing else is on screen to get in the way.
+    func chooseWhereToExport() {
+        // Opens the window full size, with the sidebar and folders. Otherwise macOS shows only a short list of places.
+        UserDefaults.standard.register(defaults: [
+            "NSNavPanelExpandedStateForSaveMode": true, "NSNavPanelExpandedStateForSaveMode2": true,
+        ])
+        let panel = NSSavePanel()
+        panel.title = "Encrypted Export"
+        panel.message = "Choose where to save the encrypted export. You'll set its passphrase next."
+        panel.prompt = "Continue"
+        panel.canCreateDirectories = true
+        panel.allowedContentTypes = Self.exportType
+        panel.nameFieldStringValue = "Fake Ledger"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        ask(.export(url))
+    }
+
+    func showExport() {
+        if let exported { NSWorkspace.shared.activateFileViewerSelecting([exported]) }
+        exported = nil
+    }
+
     func chooseExportToRestore() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = Self.exportType
@@ -124,7 +149,7 @@ final class FakeLedgerModel: ObservableObject {
         let typed = passphrase
         stopAsking()
         switch use {
-        case .export: export(typed)
+        case .export(let url): export(typed, to: url)
         case .restore(let file): restore(.export(file, passphrase: typed))
         }
     }
@@ -135,17 +160,15 @@ final class FakeLedgerModel: ObservableObject {
         askingPassphrase = nil
     }
 
-    private func export(_ passphrase: String) {
+    private func export(_ passphrase: String, to url: URL) {
         attempt {
             guard let file = try store?.export(passphrase: passphrase) else { return }
-            let panel = NSSavePanel()
-            panel.allowedContentTypes = Self.exportType
-            panel.nameFieldStringValue = "Fake Ledger"
-            guard panel.runModal() == .OK, let url = panel.url else { return }
             guard (try? file.write(to: url, options: .atomic)) != nil, (try? Data(contentsOf: url)) == file else {
                 throw StorageError.cannotSave
             }
-            notice = "Exported. Without the passphrase, nobody can open it, including you."
+            exported = url
+            let folder = FileManager.default.displayName(atPath: url.deletingLastPathComponent().path)
+            notice = "Saved “\(url.lastPathComponent)” in “\(folder)”. Without the passphrase, nobody can open it, including you."
         }
     }
 

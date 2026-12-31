@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import BudgieCore
 
@@ -140,6 +141,23 @@ final class LedgerRulesTests: XCTestCase {
         XCTAssertEqual(ledger.transactions[copy.id]?.isDeleted, true)
         XCTAssertEqual(ledger.transactions[copy.id]?.memo, "Fake memo")
         XCTAssertEqual(ledger.balance(of: checking.id).cents, 0)
+    }
+
+    func testSameDayTransactionsKeepTheOrderTheyWereEntered() throws {
+        let start = Date(timeIntervalSince1970: 978_307_200)
+        var entered: [RecordID<LedgerTransaction>] = []
+        for n in 0..<50 {
+            let entry = try LedgerTransaction(date: day, payee: "Fake Payee", account: checking.id, splits: [Split(food.id, cents(5))],
+                                              enteredAt: start.addingTimeInterval(Double(n) / 1000))
+            try ledger.add(entry)
+            entered.append(entry.id)
+        }
+        let imported = try make(.account(checking.id, cents(-5)), .category(food.id, cents(5)))
+        try ledger.add(imported)
+        let earlier = try LedgerTransaction(date: CalendarDay("2001-01-14")!, payee: "Fake Payee", account: checking.id,
+                                            splits: [Split(food.id, cents(5))], enteredAt: start.addingTimeInterval(999))
+        try ledger.add(earlier)
+        XCTAssertEqual(ledger.activeTransactions().map(\.id), [earlier.id, imported.id] + entered)
     }
 
     func testBalancesOnADate() throws {

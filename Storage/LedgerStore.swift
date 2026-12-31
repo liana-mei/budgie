@@ -25,6 +25,11 @@ public final class LedgerStore {
         let exists = (size ?? 0) > 0
         if !exists { try Self.requireUnused(folder) }
         database = try Database(file: file, create: !exists)
+        if try Schema.needsUpgrade(database) {
+            // No backup, no upgrade.
+            let old = try database.contents()
+            try Backup.beforeUpgrade(today(), in: folder).write(old, holding: Backup.ledger(in: old))
+        }
         try Schema.prepare(database)
         ledger = try Schema.load(database)
         self.folder = folder

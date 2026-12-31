@@ -61,6 +61,55 @@ final class LedgerStoreTests: XCTestCase {
         XCTAssertTrue(try open().ledger == expected)
     }
 
+    func testEntryTimesComeBackExactly() throws {
+        var ledger = try fake()
+        let card = ledger.accounts.values.first { $0.kind == .creditCard }!.id
+        let category = ledger.categories.values.first { $0.kind == .spending }!.id
+        for seconds in [0, 978_307_200.123_456, 978_307_200.987_654, -5.5] {
+            try ledger.add(LedgerTransaction(date: day, payee: "Fake Payee", account: card, splits: [Split(category, Money(cents: 5))],
+                                             enteredAt: Date(timeIntervalSince1970: seconds)))
+        }
+        try save(ledger)
+        XCTAssertTrue(try open().ledger == ledger)
+        XCTAssertTrue(try open().ledger.activeTransactions() == ledger.activeTransactions())
+    }
+
+    /// A file exactly as the first version of the app saved it.
+    func testUpgradingKeepsTheDataAndACopyFromBefore() throws {
+        let account = UUID(), category = UUID(), entry = UUID()
+        do {
+            let old = try Database(file: file, create: true)
+            try Schema.prepare(old, upTo: 1)
+            try old.rows("INSERT INTO accounts VALUES (?, 'Fake Card', 'creditCard', 0)", [.text(account.uuidString)])
+            try old.rows("INSERT INTO categories VALUES (?, 'Fake Food', 0, 0)", [.text(category.uuidString)])
+            try old.rows("INSERT INTO transactions VALUES (?, '2001-01-05', 'Fake Payee', '', ?, 0)", [
+                .text(entry.uuidString),
+                .text("[{\"account\":\"\(account)\",\"cents\":-5},{\"category\":\"\(category)\",\"cents\":5}]"),
+            ])
+        }
+        let before = try Data(contentsOf: file)
+        let store = try open()
+        XCTAssertEqual(store.ledger.balance(of: .init(account)).cents, -5)
+        XCTAssertNil(store.ledger.transactions[.init(entry)]?.enteredAt)
+        let kept = store.backups.filter { $0.title == "Before an upgrade, 2001-01-31" }
+        XCTAssertEqual(kept.count, 1)
+        XCTAssertEqual(try Data(contentsOf: kept[0].file), before)
+
+        let upgraded = store.ledger
+        try store.change { try $0.setDeleted(true, .init(entry)) }
+        for _ in 1...7 { try store.restore(kept[0]) }
+        XCTAssertTrue(store.ledger == upgraded)
+        XCTAssertTrue(store.backups.contains(kept[0]), "Never removed")
+    }
+
+    func testAnUpgradeNeedsABackup() throws {
+        do { try Schema.prepare(Database(file: file, create: true), upTo: 1) }
+        let before = try Data(contentsOf: file)
+        try Data().write(to: folder.appending(path: "Backups"))
+        refused(.cannotBackUp) { _ = try open() }
+        XCTAssertEqual(try Data(contentsOf: file), before)
+    }
+
     func testARefusedChangeLeavesNothingBehind() throws {
         try save(fake())
         let store = try open(), before = store.ledger

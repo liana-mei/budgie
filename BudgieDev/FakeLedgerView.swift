@@ -31,7 +31,12 @@ struct FakeLedgerView: View {
         } message: { backup in
             Text("\(backup.title). \(model.restoreWarning)")
         }
-        .alert("Budgie Dev", isPresented: isPresent($model.notice), presenting: model.notice) { _ in } message: { Text($0) }
+        .alert("Budgie Dev", isPresented: isPresent($model.notice), presenting: model.notice) { _ in
+            if model.exported != nil {
+                Button("Show in Finder") { model.showExport() }
+            }
+            Button("OK") { model.exported = nil }.keyboardShortcut(.defaultAction)
+        } message: { Text($0) }
     }
 
     private var ledger: some View {
@@ -64,7 +69,7 @@ struct FakeLedgerView: View {
             Button("Add Fake Purchase", systemImage: "plus") { model.addPurchase() }
             backupMenu
             Menu("Encrypted Export", systemImage: "lock.doc") {
-                Button("Export…") { model.ask(.export) }
+                Button("Export…") { model.chooseWhereToExport() }
                 Button("Restore from Export…") { model.chooseExportToRestore() }
             }
         }

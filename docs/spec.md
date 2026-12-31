@@ -140,6 +140,7 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 
 - **Investments are balances only at first.** You enter a new balance and the app posts the difference to Market change. Contributions are recorded as transfers, so they aren't counted as gains.
 - **401(k) limit:** payroll contributions never pass through your bank. Unless you enter them, they will look like market gains.
+- **Same-day order.** A transaction typed in by hand also records the moment it was entered. It isn't shown. It puts same-day transactions in order, and one without it, such as a bank import, still works.
 - **Money moving back into the budget** from a tracking account needs a category too. Using Investing puts it back in that category.
 - **Opening balances** use a built-in "Opening balance" category, which never counts as income.
 - **One paying account per purchase.** A purchase paid half cash and half card is entered as two transactions. Otherwise the app can't tell which category the card owes for.
@@ -157,7 +158,7 @@ Each side of a transfer clears separately, because the two banks post on differe
 
 ### Backup and export
 
-Backups exist from the first release, because iCloud sync arrives late and is not a backup. The app makes an automatic daily backup inside its own protected storage, plus a passphrase-encrypted export you can restore from. A plain CSV export is available with a warning. The last 30 daily backups are kept, and the last 5 made just before a restore. The daily backup protects against mistakes, not a lost Mac, so the app reminds you to save an encrypted export elsewhere.
+Backups exist from the first release, because iCloud sync arrives late and is not a backup. The app makes an automatic daily backup inside its own protected storage, plus a passphrase-encrypted export you can restore from. A plain CSV export is available with a warning. The last 30 daily backups are kept, and the last 5 made just before a restore. A copy from before each database upgrade is always kept. The daily backup protects against mistakes, not a lost Mac, so the app reminds you to save an encrypted export elsewhere.
 
 ## Budgeting
 

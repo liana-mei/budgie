@@ -21,7 +21,7 @@ Update this file in the same pull request as the work. The spec says what each s
 - Only Budgie Dev may open and save files you pick. Give Budgie the same permission when it gets export and restore.
 - For step 1.4: the plain CSV export with its warning, and the reminder to keep an encrypted export elsewhere.
 - For step 1.4: if the ledger is missing and there is no backup or export to restore, the app has no way to start over. Add one that asks first and keeps the old files.
-- When adding a database version, keep a backup from just before the upgrade. There is only one version so far.
+- To fix before real data goes in: restoring into an empty app doesn't make a backup until the next change or launch, and a backup dated in the future by a wrong clock stands in for the real one when that day arrives.
 - Budgie doesn't link Core or Storage yet. It will once it has something to show.
 - Merging accounts or categories isn't built yet. It needs storage first.
 - Adding a transaction dated before a tracking account's last balance update shifts the balance after it. Step 1.6 should handle this along with stored statement balances.
