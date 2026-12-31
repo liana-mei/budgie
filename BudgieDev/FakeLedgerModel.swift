@@ -42,6 +42,7 @@ final class FakeLedgerModel: ObservableObject {
     @Published var search = "" {
         didSet { if search != oldValue { filterRows() } }
     }
+    @Published var accountForm: AccountForm?
     @Published var askingPassphrase: PassphraseUse?
     @Published var passphrase = ""
     @Published var repeated = ""
@@ -86,7 +87,11 @@ final class FakeLedgerModel: ObservableObject {
         if editor.leave() { screen = new }
     }
 
+    /// A form is open, so nothing else may start until it is finished.
+    var isAsking: Bool { accountForm != nil || askingPassphrase != nil }
+
     func newTransaction() {
+        guard !isAsking else { return }
         if screen == .settings { go(to: .allTransactions) }
         search = ""
         editor.beginNew()
@@ -96,6 +101,42 @@ final class FakeLedgerModel: ObservableObject {
         guard let store else { throw StorageError.cannotSave }
         defer { refresh() }
         try store.change(change)
+    }
+
+    // MARK: Accounts. Each form waits for a half-typed row to be finished or fixed.
+
+    func addAccount() {
+        if !isAsking, editor.leave() { accountForm = AccountForm(today: .today()) }
+    }
+
+    func editAccount(_ id: RecordID<Account>) {
+        guard !isAsking, editor.leave(), let account = ledger.accounts[id] else { return }
+        accountForm = AccountForm(editing: account, today: .today())
+    }
+
+    func updateBalance(_ id: RecordID<Account>) {
+        guard !isAsking, editor.leave(), let account = ledger.accounts[id] else { return }
+        accountForm = AccountForm(updatingBalanceOf: account, today: .today())
+    }
+
+    func canUpdateBalance(_ id: RecordID<Account>) -> Bool {
+        ledger.accounts[id].map { !$0.isInBudget && !$0.isArchived } ?? false
+    }
+
+    func saveAccount() {
+        guard let form = accountForm else { return }
+        let before = Set(ledger.accounts.keys)
+        var step: LedgerStep?
+        do {
+            try save { step = try form.apply(to: &$0, today: .today(), enteredAt: .now) }
+        } catch {
+            accountForm?.problem = (error as? AccountForm.Problem)?.message ?? RegisterEditor.message(error)
+            return
+        }
+        accountForm = nil
+        if let step { editor.canUndo(step) }
+        // A new account opens, ready for its first transaction.
+        if let new = ledger.accounts.keys.first(where: { !before.contains($0) }) { go(to: .account(new)) }
     }
 
     // MARK: Backup and export

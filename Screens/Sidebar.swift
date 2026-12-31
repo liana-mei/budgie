@@ -13,6 +13,8 @@ struct Sidebar: View {
     let groups: [AccountGroup]
     let netWorth: Money
     @Binding var screen: Screen
+    let addAccount: () -> Void
+    let editAccount: (RecordID<Account>) -> Void
 
     var body: some View {
         List(selection: selection) {
@@ -24,6 +26,7 @@ struct Sidebar: View {
                     ForEach(group.rows) { row in
                         line(row.name, row.balance)
                             .tag(Screen.account(row.id))
+                            .contextMenu { Button("Edit Account…") { editAccount(row.id) } }
                     }
                 } header: {
                     // The same size as the accounts, so the decimal points line up. Capitals and color set it apart.
@@ -37,6 +40,8 @@ struct Sidebar: View {
             VStack(alignment: .leading, spacing: 12) {
                 Divider()
                 line("Net worth", netWorth)
+                link("Add Account", "plus.circle", action: addAccount)
+                    .foregroundStyle(theme.quiet)
                 settingsLink
             }
             .padding([.horizontal, .bottom])
@@ -61,14 +66,18 @@ struct Sidebar: View {
 
     /// Kept apart from everyday things.
     private var settingsLink: some View {
-        Button { screen = .settings } label: {
-            Label("Settings", systemImage: "gearshape")
+        link("Settings", "gearshape") { screen = .settings }
+            .foregroundStyle(screen == .settings ? theme.accent : theme.quiet)
+            .accessibilityAddTraits(screen == .settings ? .isSelected : [])
+    }
+
+    private func link(_ name: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(name, systemImage: symbol)
                 .font(theme.navigation)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(screen == .settings ? theme.accent : theme.quiet)
-        .accessibilityAddTraits(screen == .settings ? .isSelected : [])
     }
 }

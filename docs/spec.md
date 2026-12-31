@@ -143,6 +143,9 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 - **Same-day order.** A transaction typed in by hand also records the moment it was entered. It isn't shown. It puts same-day transactions in order, and one without it, such as a bank import, still works.
 - **Money moving back into the budget** from a tracking account needs a category too. Using Investing puts it back in that category.
 - **Opening balances** use a built-in "Opening balance" category, which never counts as income.
+- **Cards and loans** ask what you owe as a plain number, with no minus sign.
+- **An account's type is fixed** once it is added. Its name can change, and it can be archived and brought back. No two accounts share a name.
+- **A balance update** can't be dated in the future, or before the account's last recorded balance.
 - **One paying account per purchase.** A purchase paid half cash and half card is entered as two transactions. Otherwise the app can't tell which category the card owes for.
 - **Accounts and categories are archived or merged, never deleted,** so old transactions always point to something.
 

@@ -28,6 +28,11 @@ struct FakeLedgerView: View {
         .frame(minWidth: 1100, minHeight: 460)
         .tint(theme.accent)
         .sheet(item: $model.askingPassphrase) { PassphraseSheet(model: model, isExport: $0.isExport) }
+        .sheet(item: $model.accountForm) { form in
+            // The sheet's own copy fills in while it closes.
+            AccountSheet(form: Binding { model.accountForm ?? form } set: { if model.accountForm != nil { model.accountForm = $0 } },
+                         save: model.saveAccount, cancel: { model.accountForm = nil })
+        }
         .confirmationDialog("Restore this backup?", isPresented: isPresent($model.backupToRestore), presenting: model.backupToRestore) { backup in
             Button("Restore") { model.restore(.backup(backup.backup)) }
         } message: { backup in
@@ -43,7 +48,8 @@ struct FakeLedgerView: View {
 
     private var ledger: some View {
         NavigationSplitView {
-            Sidebar(groups: model.groups, netWorth: model.netWorth, screen: Binding { model.screen } set: { model.go(to: $0) })
+            Sidebar(groups: model.groups, netWorth: model.netWorth, screen: Binding { model.screen } set: { model.go(to: $0) },
+                    addAccount: model.addAccount, editAccount: model.editAccount)
         } detail: {
             Group {
                 if model.screen == .settings {
@@ -52,6 +58,12 @@ struct FakeLedgerView: View {
                     RegisterScreen(editor: model.editor, title: model.account?.name ?? "All Transactions", balance: model.account?.balance,
                                    rows: model.rows, ledger: model.ledger, search: $model.search)
                         .toolbar {
+                            if case .account(let id) = model.screen {
+                                if model.canUpdateBalance(id) {
+                                    Button("Update Balance", systemImage: "arrow.triangle.2.circlepath") { model.updateBalance(id) }
+                                }
+                                Button("Edit Account", systemImage: "pencil") { model.editAccount(id) }
+                            }
                             Button("New Transaction", systemImage: "plus") { model.newTransaction() }
                         }
                 }

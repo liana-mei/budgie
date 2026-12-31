@@ -96,7 +96,7 @@ final class RegisterEditor: ObservableObject {
     private func openNew() {
         let ledger = ledger()
         if let account, ledger.accounts[account]?.isArchived == true {
-            return report("This account is archived, so it can't take new transactions.")
+            return report("This account is archived. To add a transaction, edit the account and turn off Archived.")
         }
         let usual = account ?? lastAccount
         open(TransactionDraft(date: lastDate ?? today(), account: usual.flatMap { ledger.accounts[$0]?.isArchived == false ? $0 : nil }, in: ledger),
@@ -233,6 +233,12 @@ final class RegisterEditor: ObservableObject {
         // The failed step is no longer on top, so stepping back now would change something else.
         isSteppingBack = false
         registerUndo(name, change, undo: undo, redo: redo)
+    }
+
+    /// For a change made outside the register, such as renaming an account, so Command-Z covers it in order.
+    func canUndo(_ step: LedgerStep) {
+        isSteppingBack = false
+        registerUndo(step.name, step.redo, undo: step.undo)
     }
 
     private func registerUndo(_ name: String, _ change: @escaping Change, undo: @escaping Change, redo: Change? = nil) {

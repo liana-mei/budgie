@@ -8,7 +8,7 @@ Update this file in the same pull request as the work. The spec says what each s
 - [x] Phase 1.2: core ledger
 - [x] Phase 1.3: storage, backup, export, restore
 - [x] Phase 1.4a: theme, account list, register
-- [ ] Phase 1.4b: adding and editing accounts and transactions
+- [x] Phase 1.4b: adding and editing accounts and transactions
 - [ ] Phase 1.4c: categories: nesting, order, colors, Settings page
 - [ ] Phase 1.4d: CSV export, export reminder, starting over
 - [ ] Phase 1.5: CSV import
@@ -27,6 +27,8 @@ Update this file in the same pull request as the work. The spec says what each s
 - Azeret Mono isn't bundled with the app, because the scan refuses font files. The iPhone app will need it bundled.
 - The register is built from its own rows, not a standard Mac table, so typing and tabbing stay under its control. Its columns can't be resized by dragging.
 - For step 1.4c: make archiving a category an undo step, like every other ledger change. Otherwise undoing an earlier edit can be refused.
+- A tracking account's balance can't be updated for a date before its last recorded balance. Step 1.6 can allow it once stored balances are handled.
+- Undoing a rename can leave two accounts with the same name, if the old name was given to a new account in between. Balances stay right.
 - A row being typed is lost if the app quits before it is saved.
 - The Screens folder is shared code, but only Budgie Dev uses it so far. Budgie doesn't link Core or Storage yet. It will once it has something to show.
 - Merging accounts or categories isn't built yet. It needs storage first.

@@ -15,7 +15,10 @@ struct BudgieDevApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Transaction") { model.newTransaction() }
                     .keyboardShortcut("n")
-                    .disabled(model.openingProblem != nil)
+                    .disabled(model.openingProblem != nil || model.isAsking)
+                Button("New Account…") { model.addAccount() }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                    .disabled(model.openingProblem != nil || model.isAsking)
             }
             // Settings is a screen in the main window, not a window of its own.
             CommandGroup(replacing: .appSettings) {
