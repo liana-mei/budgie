@@ -140,6 +140,8 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 
 - **Investments are balances only at first.** You enter a new balance and the app posts the difference to Market change. Contributions are recorded as transfers, so they aren't counted as gains.
 - **401(k) limit:** payroll contributions never pass through your bank. Unless you enter them, they will look like market gains.
+- **Money moving back into the budget** from a tracking account needs a category too. Using Investing puts it back in that category.
+- **Opening balances** use a built-in "Opening balance" category, which never counts as income.
 - **One paying account per purchase.** A purchase paid half cash and half card is entered as two transactions. Otherwise the app can't tell which category the card owes for.
 - **Accounts and categories are archived or merged, never deleted,** so old transactions always point to something.
 

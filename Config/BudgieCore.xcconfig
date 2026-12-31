@@ -1,0 +1,3 @@
+// The ledger, in plain Swift. It is linked into the apps and has no permissions of its own.
+PRODUCT_NAME = BudgieCore
+SKIP_INSTALL = YES

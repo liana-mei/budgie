@@ -57,10 +57,17 @@ class Separation(unittest.TestCase):
         self.assertIn("FakeData", names(TARGETS["Budgie Dev"], "fileSystemSynchronizedGroups"))
         self.assertNotIn("Budgie", names(TARGETS["Budgie Dev"], "fileSystemSynchronizedGroups"))
 
+    def test_core_is_plain_swift(self):
+        """No interface or Apple-only code, so its tests also run on GitHub's Linux machines."""
+        files = list(ROOT.glob("Core/**/*.swift"))
+        self.assertTrue(files)
+        for f in files:
+            self.assertLessEqual(set(re.findall(r"(?m)^\s*(?:@\w+ )*(?:public |internal )?import (?:\w+ )?(\w+)", f.read_text())), {"Foundation"}, f.name)
+
     def test_settings_live_only_in_config_files(self):
         """Settings in the project file would override Config and slip past the checks above."""
         found = objects("XCBuildConfiguration")
-        self.assertEqual(len(found), 8)
+        self.assertEqual(len(found), 10)
         for c in found:
             self.assertRegex(c, r"buildSettings = \{\s*\};")
 
@@ -76,7 +83,7 @@ class Separation(unittest.TestCase):
 class ReviewGate(unittest.TestCase):
     def test_review_is_the_first_phase_of_budgie_only(self):
         self.assertEqual(names(TARGETS["Budgie"], "buildPhases")[0], "Require build review")
-        for n in ("Budgie Dev", "BudgieTests"):
+        for n in set(TARGETS) - {"Budgie"}:
             self.assertNotIn("Require build review", names(TARGETS[n], "buildPhases"))
 
     def test_review_always_runs(self):

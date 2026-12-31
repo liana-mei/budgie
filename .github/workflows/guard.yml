@@ -16,3 +16,8 @@ jobs:
           RANGE: ${{ github.ref == 'refs/heads/main' && github.event.before && !startsWith(github.event.before, '0000000') && format('{0}..HEAD', github.event.before) || 'origin/main..HEAD' }}
       - run: python3 tools/test_guard.py
       - run: python3 tools/test_project.py
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: swift test

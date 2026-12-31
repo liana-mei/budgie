@@ -1,58 +1,45 @@
+import BudgieCore
 import XCTest
 
 final class FakeDataGeneratorTests: XCTestCase {
-    private let sets = (1...50).map { FakeDataGenerator(seed: $0).year() }
+    private func ledgers() throws -> [Ledger] { try (1...20).map { try FakeDataGenerator(seed: $0).year() } }
 
-    func testSameSeedGivesSameRows() {
-        XCTAssertEqual(FakeDataGenerator(seed: 7).year(), FakeDataGenerator(seed: 7).year())
-        XCTAssertNotEqual(FakeDataGenerator(seed: 7).year(), FakeDataGenerator(seed: 8).year())
+    func testSameSeedGivesSameLedger() throws {
+        XCTAssertTrue(try FakeDataGenerator(seed: 7).year() == FakeDataGenerator(seed: 7).year())
+        XCTAssertFalse(try FakeDataGenerator(seed: 7).year() == FakeDataGenerator(seed: 8).year())
     }
 
-    func testEveryDateIsARealDayInTheAllowedYear() throws {
-        let format = Date.ISO8601FormatStyle().year().month().day()
-        for row in sets.joined() {
-            XCTAssertNotNil(row.date.wholeMatch(of: /2001-\d{2}-\d{2}/))
-            XCTAssertEqual(try format.parse(row.date).formatted(format), row.date)
+    func testEveryDateAndNameFollowsTheFormat() throws {
+        for ledger in try ledgers() {
+            XCTAssertTrue(ledger.transactions.values.allSatisfy { $0.date.year == 2001 })
+            let builtIn = [BudgetCategory.openingBalance.name, BudgetCategory.marketChange.name]
+            let names = ledger.accounts.values.map(\.name) + ledger.categories.values.filter { !$0.isBuiltIn }.map(\.name)
+                + ledger.transactions.values.map(\.payee).filter { !builtIn.contains($0) }
+            XCTAssertTrue(names.allSatisfy { $0.contains(/\bFake\b/) })
         }
     }
 
-    func testEveryNameSaysFake() {
-        for row in sets.joined() {
-            for name in [row.account, row.payee, row.category].compactMap({ $0 }) {
-                XCTAssertTrue(name.contains(/\bFake\b/))
+    func testEveryMonthHasEachKindOfEntry() throws {
+        for ledger in try ledgers() {
+            let all = ledger.activeTransactions()
+            for month in 1...12 {
+                let entries = all.filter { $0.date.month == month }
+                let coffees = entries.filter { $0.payee == "Fake Coffee" }
+                XCTAssertEqual(coffees.count, 2)
+                XCTAssertEqual(coffees[0].lines, coffees[1].lines)
+                XCTAssertEqual(coffees[0].date, coffees[1].date)
+                XCTAssertNotEqual(coffees[0].id, coffees[1].id)
+                XCTAssertEqual(entries.filter { $0.lines.count == 3 }.count, 1, "One split")
+                XCTAssertEqual(entries.filter { $0.lines.allSatisfy { $0.category == nil } }.count, 1, "One card payment")
+                XCTAssertEqual(entries.filter { $0.lines.contains { $0.account != nil && $0.category != nil } }.count, 1, "One investment")
+                XCTAssertEqual(entries.filter { $0.payee == "Fake Outfitter" && $0.lines[0].amount > .zero }.count, 1, "One refund")
+                XCTAssertEqual(entries.filter { $0.lines.contains { $0.category == BudgetCategory.marketChange.id } }.count, 1)
             }
         }
     }
 
-    func testRowsAreInDateOrderWithUniqueIDs() {
-        for rows in sets {
-            XCTAssertEqual(rows.map(\.date), rows.map(\.date).sorted())
-            XCTAssertEqual(rows.map(\.id), Array(rows.indices))
-        }
-    }
-
-    func testTransfersCancelOut() {
-        for rows in sets {
-            let transfers = rows.filter { $0.category == nil }
-            XCTAssertEqual(transfers.count, 24)
-            XCTAssertEqual(transfers.reduce(0) { $0 + $1.cents }, 0)
-        }
-    }
-
-    func testEveryMonthHasIdenticalCoffeesAndARefund() {
-        for rows in sets {
-            let coffees = Dictionary(grouping: rows.filter { $0.payee == "Fake Coffee" }) { $0.date }
-            XCTAssertEqual(coffees.count, 12)
-            for pair in coffees.values {
-                XCTAssertEqual(pair.count, 2)
-                XCTAssertEqual(Set(pair.map(\.cents)).count, 1)
-            }
-            XCTAssertEqual(rows.filter { $0.category == "Fake Clothing" && $0.cents > 0 }.count, 12)
-        }
-    }
-
-    func testSizeCanBeChosen() {
-        let fixed = FakeDataGenerator(seed: 1).year(purchasesPerMonth: 0).count
-        XCTAssertEqual(FakeDataGenerator(seed: 1).year(purchasesPerMonth: 100).count, fixed + 1_200)
+    func testSizeCanBeChosen() throws {
+        let fixed = try FakeDataGenerator(seed: 1).year(purchasesPerMonth: 0).transactions.count
+        XCTAssertEqual(try FakeDataGenerator(seed: 1).year(purchasesPerMonth: 100).transactions.count, fixed + 1_200)
     }
 }

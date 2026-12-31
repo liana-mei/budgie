@@ -5,6 +5,117 @@
 	};
 	objectVersion = 77;
 	objects = {
+		B00000000000000000000030 /* BudgieCore.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = BudgieCore.xcconfig;
+			sourceTree = "<group>";
+		};
+		B0000000000000000000002D /* libBudgieCore.a */ = {
+			isa = PBXFileReference;
+			explicitFileType = archive.ar;
+			includeInIndex = 0;
+			path = "libBudgieCore.a";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		B0000000000000000000002C /* Core */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Core;
+			sourceTree = "<group>";
+		};
+		B0000000000000000000002F /* CoreTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CoreTests;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000034 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B00000000000000000000035 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B0000000000000000000002E /* BudgieCore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B00000000000000000000031;
+			buildPhases = (
+				B00000000000000000000034 /* Sources */,
+				B00000000000000000000035 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B0000000000000000000002C /* Core */,
+			);
+			name = "BudgieCore";
+			productName = "BudgieCore";
+			productReference = B0000000000000000000002D;
+			productType = "com.apple.product-type.library.static";
+		};
+		B00000000000000000000032 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000000000000000000030;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		B00000000000000000000033 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000000000000000000030;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		B00000000000000000000031 /* Configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B00000000000000000000032 /* Debug */,
+				B00000000000000000000033 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B00000000000000000000037 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B00000000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = B0000000000000000000002E;
+			remoteInfo = BudgieCore;
+		};
+		B00000000000000000000036 /* BudgieCore */ = {
+			isa = PBXTargetDependency;
+			target = B0000000000000000000002E;
+			targetProxy = B00000000000000000000037;
+		};
+		B0000000000000000000003A /* libBudgieCore.a */ = {
+			isa = PBXBuildFile;
+			fileRef = B0000000000000000000002D;
+		};
+		B00000000000000000000039 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B00000000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = B0000000000000000000002E;
+			remoteInfo = BudgieCore;
+		};
+		B00000000000000000000038 /* BudgieCore */ = {
+			isa = PBXTargetDependency;
+			target = B0000000000000000000002E;
+			targetProxy = B00000000000000000000039;
+		};
+		B0000000000000000000003B /* libBudgieCore.a */ = {
+			isa = PBXBuildFile;
+			fileRef = B0000000000000000000002D;
+		};
 		B00000000000000000000010 /* Base.xcconfig */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.xcconfig;
@@ -90,6 +201,7 @@
 		B0000000000000000000000F /* Config */ = {
 			isa = PBXGroup;
 			children = (
+				B00000000000000000000030 /* BudgieCore.xcconfig */,
 				B00000000000000000000010 /* Base */,
 				B00000000000000000000011 /* Debug */,
 				B00000000000000000000012 /* Release */,
@@ -103,6 +215,7 @@
 		B00000000000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				B0000000000000000000002D /* libBudgieCore.a */,
 				B00000000000000000000007 /* Budgie.app */,
 				B00000000000000000000008 /* Budgie Dev.app */,
 				B00000000000000000000009 /* BudgieTests.xctest */,
@@ -113,6 +226,8 @@
 		B00000000000000000000002 /* Main */ = {
 			isa = PBXGroup;
 			children = (
+				B0000000000000000000002C /* Core */,
+				B0000000000000000000002F /* CoreTests */,
 				B0000000000000000000000A /* Shared */,
 				B0000000000000000000000B /* Budgie */,
 				B0000000000000000000000C /* BudgieDev */,
@@ -163,6 +278,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B0000000000000000000003A /* libBudgieCore.a */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -177,6 +293,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B0000000000000000000003B /* libBudgieCore.a */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -227,6 +344,7 @@
 			buildRules = (
 			);
 			dependencies = (
+				B00000000000000000000036 /* BudgieCore */,
 			);
 			fileSystemSynchronizedGroups = (
 				B0000000000000000000000A /* Shared */,
@@ -248,8 +366,10 @@
 			buildRules = (
 			);
 			dependencies = (
+				B00000000000000000000038 /* BudgieCore */,
 			);
 			fileSystemSynchronizedGroups = (
+				B0000000000000000000002F /* CoreTests */,
 				B0000000000000000000000A /* Shared */,
 				B0000000000000000000000D /* FakeData */,
 				B0000000000000000000000E /* BudgieTests */,
@@ -278,6 +398,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				B0000000000000000000002E /* BudgieCore */,
 				B00000000000000000000004 /* Budgie */,
 				B00000000000000000000005 /* Budgie Dev */,
 				B00000000000000000000006 /* BudgieTests */,
