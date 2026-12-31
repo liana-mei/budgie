@@ -9,6 +9,7 @@ public enum StorageError: Error, Hashable, CaseIterable, Sendable {
     case newerVersion
     case cannotSave
     case cannotBackUp
+    case cannotRecover
     case cannotReadFile
     case notAnExport
     case wrongApp
@@ -29,6 +30,7 @@ public enum StorageError: Error, Hashable, CaseIterable, Sendable {
         case .newerVersion: "This data was saved by a newer version of the app."
         case .cannotSave: "The change couldn't be saved. Nothing was changed."
         case .cannotBackUp: "The backup couldn't be made."
+        case .cannotRecover: "The recovery didn't finish. All your files were kept, so you can try again."
         case .cannotReadFile: "The file couldn't be read."
         case .notAnExport: "This isn't an encrypted export."
         case .wrongApp: "This export came from the other app. Budgie and Budgie Dev never share data."

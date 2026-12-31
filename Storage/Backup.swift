@@ -43,6 +43,7 @@ public struct Backup: Identifiable, Hashable, Sendable {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
             try contents.write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
             guard try Data(contentsOf: file) == contents else {
                 try? FileManager.default.removeItem(at: file)
                 throw StorageError.cannotBackUp
@@ -61,12 +62,12 @@ public struct Backup: Identifiable, Hashable, Sendable {
         return try Schema.load(database)
     }
 
-    /// Only called after a new backup has been made and checked. That one always stays, even if the
-    /// Mac's clock was wrong and older backups have later dates.
-    static func removeOld(in storage: URL, keeping new: Backup) {
+    /// Only called after a new backup has been made and checked. Backups dated after today come from a time
+    /// when the Mac's clock was wrong. They are left alone and don't count, so they can't push out good ones.
+    static func removeOld(in storage: URL, asOf today: CalendarDay) {
         let backups = all(in: storage)
-        let old = backups.filter(\.isDaily).dropFirst(dailyKept) + backups.filter { !$0.isDaily }.dropFirst(beforeRestoreKept)
-        for backup in old where backup.id != new.id { try? FileManager.default.removeItem(at: backup.file) }
+        let old = backups.filter { $0.isDaily && $0.name <= today.text }.dropFirst(dailyKept) + backups.filter { !$0.isDaily }.dropFirst(beforeRestoreKept)
+        for backup in old { try? FileManager.default.removeItem(at: backup.file) }
     }
 }
 

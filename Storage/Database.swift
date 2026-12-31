@@ -17,6 +17,8 @@ final class Database {
     /// Opens a database file. Only this process can use it until it is closed.
     init(file: URL, create: Bool) throws(StorageError) {
         handle = try Self.open(file.path, SQLITE_OPEN_READWRITE | (create ? SQLITE_OPEN_CREATE : 0))
+        // The folder is private already. This is a second layer, and SQLite's journal copies it.
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         try execute("PRAGMA locking_mode = EXCLUSIVE")
         try execute("PRAGMA trusted_schema = OFF")
         // Wait for the disk at each save, so a power cut can't lose or tear one.

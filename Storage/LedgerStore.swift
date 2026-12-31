@@ -9,6 +9,9 @@ public final class LedgerStore {
     /// Set when the last daily backup failed. The app must show it, but can keep working.
     public private(set) var backupProblem: StorageError?
 
+    /// The day whose backup is known to be good, so it is read only once.
+    private var backedUp: CalendarDay?
+
     private let folder: URL
     private let appID: String
     private let today: () -> CalendarDay
@@ -48,7 +51,10 @@ public final class LedgerStore {
               ledger.categories.keys.allSatisfy({ new.categories[$0] != nil }),
               ledger.transactions.keys.allSatisfy({ new.transactions[$0] != nil }) else { throw StorageError.cannotSave }
         try database.atomically { () throws(StorageError) in try Schema.save(new, over: ledger, in: database) }
+        let isFirst = ledger == Ledger()
         ledger = new
+        // Back up the very first data at once. A backup is also how a later loss is noticed.
+        if isFirst { backUpIfNeeded() }
     }
 
     // MARK: Backups
@@ -60,11 +66,20 @@ public final class LedgerStore {
     /// Keeps the ledger as it was at the start of each day. Runs on opening and before each change,
     /// so an app left open overnight still gets one.
     private func backUpIfNeeded() {
-        let backup = Backup.daily(today(), in: folder)
-        guard !ledger.accounts.isEmpty, !FileManager.default.fileExists(atPath: backup.file.path) else { return }
+        let day = today()
+        let backup = Backup.daily(day, in: folder)
+        let exists = FileManager.default.fileExists(atPath: backup.file.path)
+        guard ledger != Ledger(), !(exists && backedUp == day) else { return }
+        // One that can't be read is no backup, so it is made again.
+        if exists, (try? backup.ledger()) != nil {
+            backedUp = day
+            backupProblem = nil
+            return
+        }
         do {
             try backup.write(database.contents(), holding: ledger)
-            Backup.removeOld(in: folder, keeping: backup)
+            Backup.removeOld(in: folder, asOf: day)
+            backedUp = day
             backupProblem = nil
         } catch { backupProblem = .cannotBackUp }
     }
@@ -89,9 +104,8 @@ public final class LedgerStore {
     /// The new ledger has already been read and checked. The current one is backed up before it is replaced.
     private func replaceEverything(with new: Ledger) throws(StorageError) {
         if ledger != Ledger() {
-            let backup = Backup.beforeRestore(today(), in: folder)
-            try backup.write(database.contents(), holding: ledger)
-            Backup.removeOld(in: folder, keeping: backup)
+            try Backup.beforeRestore(today(), in: folder).write(database.contents(), holding: ledger)
+            Backup.removeOld(in: folder, asOf: today())
         }
         try database.atomically { () throws(StorageError) in try Schema.replaceEverything(with: new, in: database) }
         ledger = new
@@ -99,7 +113,8 @@ public final class LedgerStore {
 
     // MARK: Recovery
 
-    public enum Source {
+    /// Redacted, because it can hold a passphrase.
+    public enum Source: Redacted {
         case backup(Backup)
         case export(Data, passphrase: String)
     }
@@ -131,7 +146,7 @@ public final class LedgerStore {
             if files.fileExists(atPath: file.path) { try files.moveItem(at: file, to: folder.appending(path: kept)) }
             if files.fileExists(atPath: journal.path) { try files.moveItem(at: journal, to: folder.appending(path: kept + "-journal")) }
             try files.moveItem(at: fresh, to: file)
-        } catch { throw .cannotSave }
+        } catch { throw .cannotRecover }
         return try LedgerStore(folder: folder, appID: appID, today: today)
     }
 

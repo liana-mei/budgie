@@ -296,17 +296,53 @@ final class LedgerStoreTests: XCTestCase {
         XCTAssertEqual(store.backups.last?.title, "2001-02-11")
     }
 
-    func testANewBackupIsKeptEvenIfTheClockWasAhead() throws {
+    func testBackupsFromAWrongClockDoNotPushOutGoodOnes() throws {
         try save(fake())
         let store = try open()
-        for n in 1...31 {
-            day = CalendarDay(year: 2002, month: 1, day: n)!
-            try store.change { _ in }
+        func backUp(_ days: ClosedRange<Int>, _ year: Int) throws {
+            for n in days {
+                day = CalendarDay(year: year, month: 3, day: n)!
+                try store.change { _ in }
+            }
         }
-        day = CalendarDay("2001-06-01")!
-        try store.change { _ in }
-        XCTAssertTrue(store.backups.map(\.title).contains("2001-06-01"))
+        try backUp(1...31, 2002)
+        try backUp(1...31, 2001)
+        let titles = store.backups.map(\.title)
+        XCTAssertEqual(titles.filter { $0.hasPrefix("2001") }.count, 30)
+        XCTAssertEqual(titles.filter { $0.hasPrefix("2002") }.count, 30, "Left alone")
         XCTAssertNil(store.backupProblem)
+    }
+
+    func testAnUnreadableDailyBackupIsMadeAgain() throws {
+        let ledger = try fake()
+        try save(ledger)
+        for bad in [Data(), Data("not a database, just some fake text".utf8)] {
+            try bad.write(to: Backup.daily(day, in: folder).file)
+            let store = try open()
+            XCTAssertNil(store.backupProblem)
+            XCTAssertTrue(try store.backups[0].ledger() == ledger)
+        }
+    }
+
+    func testTheFirstDataIsBackedUpAtOnce() throws {
+        try open().change { try $0.add(BudgetCategory(name: "Fake Category")) }
+        XCTAssertEqual(LedgerStore.backups(in: folder).count, 1)
+        try FileManager.default.removeItem(at: file)
+        refused(.missing) { _ = try open() }
+    }
+
+    func testFilesArePrivate() throws {
+        try save(fake())
+        for url in [file, Backup.daily(day, in: folder).file] {
+            XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int, 0o600)
+        }
+    }
+
+    func testPrintingASourceHidesThePassphrase() {
+        let source = LedgerStore.Source.export(Data(), passphrase: phrase)
+        var dumped = ""
+        dump(source, to: &dumped)
+        for text in ["\(source)", String(reflecting: source), dumped] { XCTAssertFalse(text.contains("phrase\"") || text.contains(phrase)) }
     }
 
     func testRestoringABackupIsExactAndCanBeUndone() throws {
@@ -325,6 +361,7 @@ final class LedgerStoreTests: XCTestCase {
 
     func testAFailedBackupIsReported() throws {
         try save(fake())
+        try FileManager.default.removeItem(at: folder.appending(path: "Backups"))
         try Data().write(to: folder.appending(path: "Backups"))
         let store = try open()
         XCTAssertEqual(store.backupProblem, .cannotBackUp)
