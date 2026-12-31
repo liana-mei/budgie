@@ -1,0 +1,17 @@
+name: Guard
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - run: python3 tools/guard.py scan --all
+      - run: python3 tools/guard.py scan-commits "$RANGE"
+        env:
+          # Branches are checked from main, so a rewritten branch still has a valid starting point.
+          RANGE: ${{ github.ref == 'refs/heads/main' && github.event.before && !startsWith(github.event.before, '0000000') && format('{0}..HEAD', github.event.before) || 'origin/main..HEAD' }}
+      - run: python3 tools/test_guard.py

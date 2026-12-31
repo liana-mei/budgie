@@ -1,0 +1,370 @@
+# Budgie spec
+
+Budgie is a native Mac app with a double-entry ledger, YNAB-style budgeting and net worth tracking. Real data stays on your devices and in your private iCloud, with Plaid as an optional bank feed.
+
+This file is the source of truth for what to build. If code and spec disagree, stop and ask.
+
+## Decisions
+
+- Native Swift; Mac first, then iPhone. Built from scratch.
+- Code is written on a Mac with the Claude Code settings below, and only ever sees fake data.
+- No AI touches real data except on-device models. Plaid and iCloud are allowed.
+- YNAB-style budgeting. Investment accounts track balances only at first.
+- CSV import first, Plaid later.
+- Old transactions are imported and categorized to understand past spending, but not budgeted.
+- Payee cleanup and scheduled transactions are included. Category targets are not.
+- No paid Apple Developer account at the start, so iCloud sync waits until Phase 6.
+- The repo is public. Every commit is reviewed for security and personal data, and every real build for network, logging, export and dependencies.
+
+## Privacy boundary
+
+Written instructions tell Claude what to avoid, but they don't block anything. The plan adds real blocks around them. Even so, on a shared Mac user account the result is strong protection against accidents, not a guarantee.
+
+| Claude works with | Off limits to Claude |
+| --- | --- |
+| This repo: code, tests, theme, no data files | Budgie, the real app |
+| Budgie Dev: its own app ID, storage and iCloud space | Budgie's database and Keychain items |
+| The fake data generator | Bank CSVs, exports and backups |
+
+Reviewed code crosses from left to right. Financial data never crosses back.
+
+### What the app does
+
+- **Two separate apps.** Budgie Dev runs only on fake data. Budgie holds the real data. They have different app IDs, storage and iCloud spaces.
+- **Protected storage.** The real database stays in Budgie's app container. macOS [asks you before another app opens it](https://developer.apple.com/documentation/xcode/protecting-local-app-data-using-containers.md). Always answer no for your terminal, editor or Claude.
+- **No amounts or payees in logs, crash notes or error messages.** Problem reports use a redacted export.
+- **No analytics or third-party crash reporting.** Any network code sits in one small, separately reviewed module.
+- **Git ignores CSV, database and backup files,** and a pre-commit check rejects them.
+
+### Claude Code settings
+
+An allowlist is safer than listing secret folders, because a forgotten folder is still blocked. Put this in `~/.claude/settings.json`, outside the repo. It applies to all your projects.
+
+```json
+{
+  "permissions": {
+    "blockReadsOutsideWorkingDirectories": true,
+    "blockWritesOutsideWorkingDirectories": true,
+    "disableBypassPermissionsMode": "disable",
+    "deny": [
+      "Read(~/Downloads/**)",
+      "Read(~/Library/Containers/**)",
+      "Read(~/Library/Group Containers/**)",
+      "Read(~/Library/Mobile Documents/**)",
+      "mcp__computer-use__*"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "network": { "strictAllowlist": true }
+  }
+}
+```
+
+- The [read block](https://code.claude.com/docs/en/settings-reference#permissions-blockreadsoutsideworkingdirectories) limits Claude's file tools to the repo. With the sandbox on, it covers shell commands too.
+- The deny rules are a second layer for the most sensitive folders.
+- Xcode builds may need extra folders or hosts allowed. This is untested on a Mac. Don't fix failures by excluding `xcodebuild` from the sandbox, because a build can run any script.
+
+### Reviewers
+
+| Reviewer | Runs | Checks |
+| --- | --- | --- |
+| Local scan | Before every commit and push | Data files, secrets, bank-style rows and personal details. It never prints what it found. |
+| Commit reviewer (AI) | After the scan passes | Security, leaks, realistic personal data, weakened safeguards |
+| Build reviewer (AI) | Before the real app is built | Network, logging, export, dependencies, models and permissions |
+
+The scan runs first because the AI reviewer reads the change. Anything the scan catches never reaches Claude. It can still miss a name or balance in a sentence, one or two rows without cents, amounts with no names, whole-dollar lists in settings files, amounts of one or two digits in code, lists in layouts it doesn't recognise, or real data relabelled as fake. Any edit after a review cancels that review.
+
+You can bypass both by skipping Git hooks or building straight from Xcode. In Phase 0, the Release build in Xcode gets the same check.
+
+### Fake data
+
+Tests need many transactions, but the scan blocks anything shaped like bank rows. Made-up data passes only in a format real data won't match by accident:
+
+- It lives in a `Tests` or `FakeData` folder, in Swift code.
+- Every date is in the year 2001, written like `2001-01-31`.
+- Every payee, account or category name contains the word "Fake", such as "Fake Grocer", on the same line as its amount.
+
+Card numbers, account numbers, emails and phone numbers stay blocked even in this format. Only listed file types can be committed, so data files such as `.txt` and `.json` are refused wherever they are. Never relabel real data to fit.
+
+### What these can't stop
+
+Anthropic's docs say plainly that the sandbox ["isn't a security boundary"](https://code.claude.com/docs/en/sandboxing.md).
+
+| Gap | What to do |
+| --- | --- |
+| The real app runs code Claude wrote, with full access to your data | Review changes to networking, logging, export and dependencies before building Budgie |
+| You paste a real CSV, screenshot or error into a chat | Reproduce the problem with fake data |
+| Tool servers, hooks and commands you type after `!` run [outside the sandbox](https://code.claude.com/docs/en/sandbox-reference.md#what-runs-outside-the-sandbox) | Add none that can read your files |
+| Screen control sees whatever is open | Keep it off, or quit Budgie first |
+| Your terminal or editor has Full Disk Access or [System & App Protection Override](https://support.apple.com/149699) | Remove it; it bypasses the macOS prompt |
+| Claude is connected to finance accounts | Disconnect them. |
+| Other AI apps on the Mac | These settings cover Claude Code only |
+
+## Ledger
+
+Every transaction is a set of lines that sum to zero, and an unbalanced transaction can't be saved. Amounts are whole cents, never decimals. The spec assumes US dollars only.
+
+Each line names an account, a category, or both:
+
+| Line type | Names | Example |
+| --- | --- | --- |
+| Real account | Account | Checking, Visa, 401(k) |
+| Spending or income | Category | Groceries, Salary |
+| Transfer out of the budget | Both | Brokerage + Investing category |
+
+The third type is what lets double entry and YNAB-style budgeting share one set of records. Moving $500 to a brokerage isn't spending, because net worth is unchanged. It does use up budget money, so it needs a category.
+
+### Worked entries
+
+Positive amounts add to an account or record spending. Negative amounts reduce an account or record income.
+
+| Event | Lines |
+| --- | --- |
+| Paycheck | Checking +3,000 · Salary −3,000 |
+| Split purchase on a card | Visa −120 · Groceries +90 · Household +30 |
+| Card payment | Checking −250 · Visa +250 |
+| Invest $500 | Checking (fake) −500 · Brokerage +500 (Investing) |
+| Brokerage value rises $80 | Brokerage (fake) +80 · Market change −80 |
+| Refund on a card | Visa +40 · Clothing −40 |
+
+### Accounts
+
+| Group | Types | In the monthly budget? |
+| --- | --- | --- |
+| Cash | Checking, savings, cash | Yes |
+| Credit | Credit cards | Yes, with a payment category |
+| Tracking | 401(k), brokerage, loans, property | No, net worth only |
+
+- **Investments are balances only at first.** You enter a new balance and the app posts the difference to Market change. Contributions are recorded as transfers, so they aren't counted as gains.
+- **401(k) limit:** payroll contributions never pass through your bank. Unless you enter them, they will look like market gains.
+- **One paying account per purchase.** A purchase paid half cash and half card is entered as two transactions. Otherwise the app can't tell which category the card owes for.
+- **Accounts and categories are archived or merged, never deleted,** so old transactions always point to something.
+
+### Reconciliation
+
+1. Enter the statement date and ending balance.
+2. Tick off cleared lines until the difference is zero, or post a visible adjustment.
+3. The app locks those lines and stores the statement balance.
+
+Editing a locked line needs an explicit unlock. The app rechecks stored statement balances after every import and sync, and flags any account that has drifted.
+
+Each side of a transfer clears separately, because the two banks post on different days.
+
+### Backup and export
+
+Backups exist from the first release, because iCloud sync arrives late and is not a backup. The app makes an automatic daily backup inside its own protected storage, plus a passphrase-encrypted export you can restore from. A plain CSV export is available with a warning. The daily backup protects against mistakes, not a lost Mac, so the app reminds you to save an encrypted export elsewhere.
+
+## Budgeting
+
+The budget is calculated from the ledger plus one stored number per category per month: the amount you assigned. Every other figure is derived, so sync can't put the budget out of balance.
+
+### Monthly rules
+
+- **Available** = carried over + assigned − spent.
+- **Ready to Assign** = last month's remainder + income − assigned − last month's cash overspending. Money assigned to future months is also subtracted from today's figure.
+- **Positive balances** roll into the next month.
+- **Cash overspending** resets the category to zero and [reduces next month's Ready to Assign](https://support.ynab.com/en_us/when-the-month-rolls-over-a-guide-rkyyd6qC9.md).
+- **Card overspending** becomes card debt. It [doesn't roll over](https://support.ynab.com/en_us/credit-card-overspending-an-overview-HkMGpSbJs.md), and the card's payment category shows as underfunded.
+- **Income stays split by source** (salary, interest, and so on) for the charts, but all of it feeds one Ready to Assign.
+
+### Credit cards
+
+Each card gets a payment category that holds the cash set aside for the bill.
+
+| Event | Payment category |
+| --- | --- |
+| Purchase from a funded category | Rises by the purchase |
+| Purchase beyond what's available | Rises only by the funded part |
+| Refund to a category | Falls by the refund |
+| Payment to the card | Falls by the payment |
+| Cashback recorded as income | Falls by the cashback |
+| Existing debt when you start | Unchanged; you assign money to it |
+
+- When cash and card spending overspend the same category, cash is treated as funded first.
+- If several cards share the overspending, it is divided in proportion to their spending.
+- If a payment category goes negative, it is treated as cash overspending.
+
+### Worked month
+
+You earn $3,000. You assign $400 to Groceries, $100 to Dining and $500 to Investing. You then:
+
+- spend $60 cash and $200 by card on groceries
+- spend $150 by card on dining
+- move $500 to a brokerage
+- pay the card $250
+
+| At month end | Amount |
+| --- | --- |
+| Checking (fake) | $2,190 |
+| Card owed (fake) | $100 |
+| Ready to Assign (fake) | $2,000 |
+| Groceries available (fake) | $140 |
+| Dining available | −$50 (card overspending) |
+| Set aside for the card (fake) | $50 |
+
+Next month Dining restarts at $0. The card still owes $100 with $50 set aside, so the app shows it is $50 short.
+
+### The check that must always hold
+
+Cash in budget accounts = Ready to Assign + all category balances + card overspending + all card payment balances.
+
+Here that is 2,000 + 140 − 50 + 50 + 50 = 2,190. These formulas also held across 18,000 randomly generated months of fake activity, including refunds, overpayments and two cards. The app will run the same check in its test suite and after every sync.
+
+### Past and future months
+
+- **Future months** can be assigned now. Expected income isn't counted until it arrives.
+- **Past months** can be edited. Changes carry forward, and the app previews what would move before you confirm.
+- **Start month:** the budget begins in a month you choose. Earlier transactions are categorized like any others, by rules, history, the local model and bulk edits, and they feed the spending, income and net worth charts. They have no assigned amounts or overspending.
+
+### Scheduled transactions
+
+Rent, subscriptions and paychecks can repeat on a schedule. They appear as upcoming and affect no balance until their date. When the bank's version arrives, it is matched to the scheduled one.
+
+## Import, payees and categorization
+
+CSV and Plaid feed the same pipeline, so adding Plaid later doesn't change the ledger.
+
+1. **Read** the file with a saved column mapping for each bank.
+2. **Store** each bank row unchanged, separate from your edits.
+3. **Remove duplicates**, including identical rows in overlapping files. Two genuine $5 coffees on the same day both survive.
+4. **Match** transfers, scheduled items and pending charges. Uncertain matches wait for your approval.
+5. **Clean the payee**, for example "SQ \*BLUE CUP 0423" to "Blue Cup". The original text is kept.
+6. **Categorize**, then place everything in a review queue.
+
+### Categorization order
+
+1. Your explicit rules, by payee, amount range or account.
+2. What you chose before for the same payee.
+3. The local model, only for payees the first two miss. It picks from your category list and is always marked as a suggestion.
+
+If you recategorize the same payee twice, the app offers to make it a rule. Bulk and retroactive changes show a before-and-after preview, apply as one undoable step, and skip reconciled items unless you include them. Changing categories in months you have budgeted also changes those budgets, so the preview shows that too. Months before the budget starts affect only charts.
+
+### Local model
+
+Use Apple's on-device model through `SystemLanguageModel`. It needs macOS 26 and a Mac that supports Apple Intelligence. Without it, rules and history still work.
+
+The same Apple framework now also reaches [Apple's cloud model and other server models](https://developer.apple.com/documentation/foundationmodels.md). The build must fail if code uses `PrivateCloudComputeLanguageModel` or any provider other than the on-device one.
+
+The model reads only [4,000 to 8,000 tokens](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models.md) at a time, so payees go in small batches.
+
+### Plaid
+
+| Fact | Effect on Budgie |
+| --- | --- |
+| Trial covers [10 connections, and removing one doesn't free its slot](https://support.plaid.com/hc/en-us/articles/39994173227159-What-is-the-Plaid-Trial-plan) | Banks beyond the cap stay on CSV. |
+| Trial includes Transactions, Balance and Investments | Enough for this plan |
+| Paid plans charge [monthly per connection](https://plaid.com/docs/account/billing/); prices appear only after you apply | Get the price before going past the trial |
+| Bank login can run [without a server](https://plaid.com/docs/link/hosted-link/index.html.md) | No backend to host. The Mac flow needs a trial run first. |
+
+Plaid's secret and access tokens live in the Mac's Keychain, never in the repo or the app bundle. This is safe only while you are the sole user. If you ever distribute Budgie, Plaid would need a server. Only the Mac talks to Plaid; the iPhone receives the results through iCloud.
+
+## iCloud sync
+
+Each device keeps its own database, and individual records sync through your private CloudKit database. The database file itself never goes into iCloud Drive.
+
+### Recommended library
+
+Use [SQLiteData](https://github.com/pointfreeco/sqlite-data), an open-source Swift library that combines a local SQLite database with CloudKit sync.
+
+| Option | For | Against |
+| --- | --- | --- |
+| **SQLiteData** (recommended) | Full SQL for balances; sync included; encrypts synced fields | Outside dependency; fixed conflict rule |
+| SwiftData | Built by Apple; least code | Less control over SQL and conflicts |
+| Apple's CKSyncEngine directly | Most control | You write [storage, conflicts and account changes](https://developer.apple.com/tutorials/data/documentation/cloudkit/cksyncengine-5sie5.md) yourself |
+
+### Keeping the ledger balanced
+
+The library merges conflicts field by field, and the latest edit wins. That is dangerous for a ledger. If two devices edit different lines of one split, the merged lines may no longer sum to zero.
+
+**All lines of a transaction are therefore stored and synced as one field.** Whichever version wins was balanced when it was saved. The searchable table of lines is rebuilt locally and never synced.
+
+| Conflict | Result |
+| --- | --- |
+| Two devices change amounts in the same transaction | Latest edit wins; the other is kept in a local change log |
+| One changes the memo, the other the split | Both kept |
+| Two devices assign to the same category and month | Latest wins; Ready to Assign recalculates |
+| Both devices import the same file | One copy, because both create the same record ID |
+| Both create the same scheduled item | One copy, for the same reason |
+| One deletes, the other edits | The transaction is kept and flagged; deletion is a reversible mark |
+
+### Rules to follow from the first release
+
+Sync comes in the last phase, but these are painful to add later:
+
+- Every record has a globally unique ID, and no other column has a uniqueness rule. The library [requires this](https://github.com/pointfreeco/sqlite-data/blob/main/Sources/SQLiteData/Documentation.docc/Articles/CloudKitSync.md).
+- Database changes only add tables or columns. They never rename or remove them.
+- Balances and budget totals are always calculated, never synced.
+- Record IDs are visible to Apple even when fields are encrypted. IDs built from bank data use a secret key, so amounts and payees can't be guessed from them.
+
+### What Apple can see
+
+With Advanced Data Protection on, encrypted CloudKit fields are [end-to-end encrypted](https://support.apple.com/102651). Without it, Apple holds keys that can decrypt them. If you care about Apple not being able to read this, turn it on and save the recovery key.
+
+CloudKit [isn't available](https://developer.apple.com/help/account/reference/supported-capabilities-macos) to free developer accounts, so this phase needs the paid Apple Developer Program. If you reset your iCloud encryption keys, the cloud copy is lost and the app re-uploads from the Mac.
+
+## Charts, theming and app structure
+
+### Charts
+
+| Chart | Shows | Rule |
+| --- | --- | --- |
+| Net worth | Assets, debts and net over time | Includes tracking accounts; market change shown separately from contributions |
+| Spending by category | Stacked bars per month, $ or % | Excludes transfers; investing contributions can be switched on |
+| Income by source | Stacked bars per month, $ or % | Excludes market change |
+
+Refunds reduce their category. If a category is net negative for a month, the $ view shows it below zero and the % view leaves it out with a note. Clicking a bar opens its transactions.
+
+With balances only, net worth is accurate only on dates you entered a balance. The chart marks those dates and holds the last value between them.
+
+### Theming
+
+All styling comes from one theme file: base font size, header font, accounting font, and core colors for light and dark. Screens can't set their own fonts or colors, and a build check enforces that.
+
+- The accounting font must have equal-width digits so columns line up.
+- You edit the theme in Settings with a live preview, and can import or export it.
+- Theme files hold no financial data, so they can live in git.
+
+### Code structure
+
+- **Core:** ledger, budget math, import and rules, in plain Swift with no interface or Apple-only code. Tests run quickly, and in the cloud.
+- **Storage and sync:** database, CloudKit.
+- **Connections:** Plaid, the only module allowed to call outside services.
+- **App:** SwiftUI screens for Mac, later iPhone.
+
+Minimum version: macOS 26, which the on-device model needs.
+
+## Phases
+
+Each phase ends with something you can use and a check it must pass. Real data waits until Phase 1's checks pass on fake data.
+
+| Phase | Delivers | Done when |
+| --- | --- | --- |
+| 0. Prove the risky parts | Claude settings on your Mac; two separate apps; the two reviewers; Plaid login on Mac using its test banks | Claude can't read a decoy file in Budgie's storage or Downloads; both reviewers reject planted problems |
+| 1. Ledger | Accounts, splits, transfers, CSV import, payee cleanup, reconciliation, scheduled items, backups | Importing overlapping files adds no duplicates; a backup restores exactly; then one real statement reconciles to the cent |
+| 2. Budget | Monthly assignments, cards, tracking accounts, past and future months | The worked month above matches; the balance check holds on random data |
+| 3. Categorization | Rules, history, local model, bulk and retroactive changes | A bulk change can be fully undone; the build rejects cloud models |
+| 4. Charts and theme editor | The three charts, theme settings | Chart totals equal ledger totals |
+| 5. Plaid | Bank feeds next to CSV | A bank switched from CSV to Plaid creates no duplicates |
+| 6. iCloud and iPhone | Sync, then the iPhone app | Two devices edited offline, including the same split, end up identical and balanced |
+
+**Phase 6 needs the paid Apple Developer Program.** Delaying the fee means sync is proven late, so storage may need some rework then. Following the sync rules from Phase 1 keeps that risk down. Until then, real data lives only on the Mac and in your backups.
+
+Phase 6 can move ahead of Plaid; neither depends on the other.
+
+### Phase 1 order
+
+Build in small steps, each its own pull request with tests:
+
+1. Budgie and Budgie Dev app targets with separate app IDs and storage, the fake data generator, and the build review running on Release builds in Xcode.
+2. Core ledger: accounts, categories, lines, the sum-to-zero rule, opening balances, transfers and splits.
+3. Storage that follows the sync rules above, with daily backup, encrypted export and restore.
+4. Screens: account list, register, and adding or editing a transaction, all styled from the theme file.
+5. CSV import: column mapping, duplicate removal, matching, payee cleanup and the review queue.
+6. Reconciliation, then scheduled transactions.
+
+### Left out
+
+Windows, multiple currencies, shared budgets, category targets, investment holdings and returns, bill payment, and App Store release.
