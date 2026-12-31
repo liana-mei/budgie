@@ -93,7 +93,7 @@ final class LedgerStoreTests: XCTestCase {
         let store = try open()
         XCTAssertEqual(store.ledger.balance(of: .init(account)).cents, -5)
         XCTAssertNil(store.ledger.transactions[.init(entry)]?.enteredAt)
-        let kept = store.backups.filter { $0.title == "Before an upgrade, 2001-01-31" }
+        let kept = store.backups.filter { $0.reason == "Before an upgrade" && $0.day == "2001-01-31" }
         XCTAssertEqual(kept.count, 1)
         XCTAssertEqual(try Data(contentsOf: kept[0].file), before)
 
@@ -132,7 +132,7 @@ final class LedgerStoreTests: XCTestCase {
             try old.write(to: file)
             _ = try open()
         }
-        XCTAssertEqual(LedgerStore.backups(in: folder).filter { $0.title.hasPrefix("Before an upgrade") }.count, 1)
+        XCTAssertEqual(LedgerStore.backups(in: folder).filter { $0.reason == "Before an upgrade" }.count, 1)
     }
 
     func testAnUpgradeNeedsABackup() throws {
@@ -354,14 +354,14 @@ final class LedgerStoreTests: XCTestCase {
         let first = try fake()
         try save(first)
         let store = try open()
-        XCTAssertEqual(store.backups.map(\.title), ["2001-01-31"])
+        XCTAssertEqual(store.backups.map(\.day), ["2001-01-31"])
         try store.change { try self.addPurchase(&$0) }
         XCTAssertTrue(try store.backups[0].ledger() == first, "A later change must not touch today's backup")
 
         let second = store.ledger
         day = CalendarDay("2001-02-01")!
         try store.change { try self.addPurchase(&$0) }
-        XCTAssertEqual(store.backups.map(\.title), ["2001-02-01", "2001-01-31"])
+        XCTAssertEqual(store.backups.map(\.day), ["2001-02-01", "2001-01-31"])
         XCTAssertTrue(try store.backups[0].ledger() == second)
         XCTAssertNil(store.backupProblem)
     }
@@ -374,8 +374,8 @@ final class LedgerStoreTests: XCTestCase {
             try store.change { _ in }
         }
         XCTAssertEqual(store.backups.count, 30)
-        XCTAssertEqual(store.backups.first?.title, "2001-03-12")
-        XCTAssertEqual(store.backups.last?.title, "2001-02-11")
+        XCTAssertEqual(store.backups.first?.day, "2001-03-12")
+        XCTAssertEqual(store.backups.last?.day, "2001-02-11")
     }
 
     func testBackupsFromAWrongClockDoNotPushOutGoodOnes() throws {
@@ -389,7 +389,7 @@ final class LedgerStoreTests: XCTestCase {
         }
         try backUp(1...31, 2002)
         try backUp(1...31, 2001)
-        let titles = store.backups.map(\.title)
+        let titles = store.backups.map(\.day)
         XCTAssertEqual(titles.filter { $0.hasPrefix("2001") }.count, 30)
         XCTAssertEqual(titles.filter { $0.hasPrefix("2002") }.count, 30, "Left alone")
         XCTAssertNil(store.backupProblem)
@@ -411,6 +411,26 @@ final class LedgerStoreTests: XCTestCase {
         XCTAssertEqual(LedgerStore.backups(in: folder).count, 1)
         try FileManager.default.removeItem(at: file)
         refused(.missing) { _ = try open() }
+    }
+
+    func testBackupsKnowWhenAndWhyTheyWereMade() throws {
+        let start = Date.now.addingTimeInterval(-2)
+        try save(fake())
+        let store = try open()
+        try store.restore(store.backups[0])
+        XCTAssertEqual(store.backups.map(\.reason), ["Daily", "Before a restore"])
+        for backup in store.backups {
+            let made = try XCTUnwrap(backup.madeAt)
+            XCTAssertTrue((start...Date.now.addingTimeInterval(2)).contains(made))
+        }
+        XCTAssertNil(Backup.daily(CalendarDay("2001-05-05")!, in: folder).madeAt)
+    }
+
+    func testExportNamesHaveTheLedgerDateAndTime() {
+        let moment = Date(timeIntervalSince1970: 978_307_200 + 3_723), zone = TimeZone(secondsFromGMT: 0)!
+        XCTAssertEqual(EncryptedExport.fileName(ledger: "Fake Ledger", at: moment, in: zone), "Fake Ledger-2001-01-01-010203.budgie")
+        XCTAssertEqual(EncryptedExport.fileName(ledger: "Fake/One:Two", at: moment, in: TimeZone(secondsFromGMT: -7200)!),
+                       "Fake-One-Two-2000-12-31-230203.budgie")
     }
 
     func testFilesArePrivate() throws {

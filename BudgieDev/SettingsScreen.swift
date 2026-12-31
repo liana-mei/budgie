@@ -25,9 +25,12 @@ struct SettingsScreen: View {
                     Text("No backups yet").foregroundStyle(.secondary)
                 }
                 ForEach(model.backups) { backup in
-                    LabeledContent(backup.title) {
+                    LabeledContent {
                         Button("Restore…") { model.backupToRestore = backup }
-                            .accessibilityLabel("Restore \(backup.title)")
+                            .accessibilityLabel("Restore backup from \(backup.when)")
+                    } label: {
+                        Text(backup.when)
+                        Text(backup.backup.reason)
                     }
                 }
             } header: {

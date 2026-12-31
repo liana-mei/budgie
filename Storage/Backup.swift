@@ -13,11 +13,15 @@ public struct Backup: Identifiable, Hashable, Sendable {
 
     public var id: String { name }
     public var isDaily: Bool { CalendarDay(name) != nil }
-    /// A date, with no data from the ledger.
-    public var title: String {
-        if isDaily { name } else {
-            "Before \(name.hasPrefix(Self.beforeUpgradePrefix) ? "an upgrade" : "a restore"), \(name.suffix(10))"
-        }
+    /// Why it was made.
+    public var reason: String {
+        if isDaily { "Daily" } else { name.hasPrefix(Self.beforeUpgradePrefix) ? "Before an upgrade" : "Before a restore" }
+    }
+    /// The day it was made for, like 2001-01-31.
+    public var day: String { String(name.suffix(10)) }
+    /// The moment the file was written. Nil if it can't be read.
+    public var madeAt: Date? {
+        (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
     }
     private var isBeforeRestore: Bool { name.hasPrefix(Self.beforeRestorePrefix) }
 

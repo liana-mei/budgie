@@ -27,9 +27,9 @@ struct FakeLedgerView: View {
         .frame(minWidth: 900, minHeight: 420)
         .sheet(item: $model.askingPassphrase) { PassphraseSheet(model: model, isExport: $0.isExport) }
         .confirmationDialog("Restore this backup?", isPresented: isPresent($model.backupToRestore), presenting: model.backupToRestore) { backup in
-            Button("Restore") { model.restore(.backup(backup)) }
+            Button("Restore") { model.restore(.backup(backup.backup)) }
         } message: { backup in
-            Text("\(backup.title). \(model.restoreWarning)")
+            Text("\(backup.when), \(backup.backup.reason.lowercased()). \(model.restoreWarning)")
         }
         .alert("Budgie Dev", isPresented: isPresent($model.notice), presenting: model.notice) { _ in
             if model.exported != nil {
@@ -106,7 +106,7 @@ struct FakeLedgerView: View {
     private var backupMenu: some View {
         Menu("Restore a Backup", systemImage: "clock.arrow.circlepath") {
             ForEach(model.backups) { backup in
-                Button(backup.title) { model.backupToRestore = backup }
+                Button("\(backup.when) (\(backup.backup.reason.lowercased()))") { model.backupToRestore = backup }
             }
         }
         .disabled(model.backups.isEmpty)

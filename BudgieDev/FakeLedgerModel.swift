@@ -27,6 +27,15 @@ final class FakeLedgerModel: ObservableObject {
         let amount: Money
     }
 
+    struct BackupRow: Identifiable {
+        let backup: Backup
+        let madeAt: Date?
+
+        var id: String { backup.id }
+        /// Such as "Dec 31, 2001 at 4:52 PM", in the Mac's own style.
+        var when: String { madeAt?.formatted(date: .abbreviated, time: .shortened) ?? backup.day }
+    }
+
     /// What the main area shows.
     enum Screen: Hashable {
         case transactions, settings
@@ -43,7 +52,7 @@ final class FakeLedgerModel: ObservableObject {
     @Published private(set) var accounts: [AccountRow] = []
     @Published private(set) var rows: [Row] = []
     @Published private(set) var netWorth = Money.zero
-    @Published private(set) var backups: [Backup] = []
+    @Published private(set) var backups: [BackupRow] = []
     /// Set when the saved ledger can't be opened. Only restoring a backup is possible then.
     @Published private(set) var openingProblem: StorageError?
 
@@ -51,7 +60,7 @@ final class FakeLedgerModel: ObservableObject {
     @Published var askingPassphrase: PassphraseUse?
     @Published var passphrase = ""
     @Published var repeated = ""
-    @Published var backupToRestore: Backup?
+    @Published var backupToRestore: BackupRow?
     @Published var notice: String?
     /// The last export, so the message can offer to show it.
     @Published var exported: URL?
@@ -126,7 +135,7 @@ final class FakeLedgerModel: ObservableObject {
         panel.prompt = "Continue"
         panel.canCreateDirectories = true
         panel.allowedContentTypes = Self.exportType
-        panel.nameFieldStringValue = "Fake Ledger"
+        panel.nameFieldStringValue = EncryptedExport.fileName(ledger: "Fake Ledger")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         ask(.export(url))
     }
@@ -195,6 +204,8 @@ final class FakeLedgerModel: ObservableObject {
 
     private func refresh() {
         backups = LedgerStore.backups(in: folder)
+            .map { BackupRow(backup: $0, madeAt: $0.madeAt) }
+            .sorted { ($0.madeAt ?? .distantPast) > ($1.madeAt ?? .distantPast) }
         // Added to any other message, never in place of it.
         if let problem = store?.backupProblem { notice = [notice, problem.message].compactMap { $0 }.joined(separator: "\n\n") }
         guard let ledger = store?.ledger else { return }

@@ -12,6 +12,17 @@ public enum EncryptedExport {
     public static let shortestPassphrase = 12
     public static let fileExtension = "budgie"
 
+    /// A suggested name, like "Fake Ledger-2001-01-31-165230.budgie", using the time where you are.
+    /// The time has no colons, because file names can't.
+    public static func fileName(ledger: String, at now: Date = .now, in zone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let parts = calendar.dateComponents([.hour, .minute, .second], from: now)
+        let time = [parts.hour!, parts.minute!, parts.second!].map { $0 < 10 ? "0\($0)" : "\($0)" }.joined()
+        let safe = ledger.map { "/:".contains($0) ? "-" : String($0) }.joined()
+        return "\(safe)-\(CalendarDay.today(now, in: zone).text)-\(time).\(fileExtension)"
+    }
+
     private static let marker = Data("BUDGIE-EXPORT-1\n".utf8)
     private static let saltSize = 16
     static let rounds: UInt32 = 600_000
