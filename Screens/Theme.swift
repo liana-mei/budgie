@@ -73,6 +73,10 @@ struct Theme: Sendable {
         let text = String(repeating: "0", count: characters) as NSString
         return max(60, text.size(withAttributes: [.font: ledgerField]).width.rounded(.up) + 14)
     }
+    /// The width an amount with this many characters takes in the ledger font.
+    func amountWidth(_ characters: Int) -> CGFloat {
+        (String(repeating: "0", count: characters) as NSString).size(withAttributes: [.font: ledgerField]).width.rounded(.up) + 2
+    }
     var fieldText: NSColor { nsColor(textShade) }
 
     /// For a balance, where only owing money stands out.

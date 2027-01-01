@@ -36,6 +36,8 @@ final class LedgerModel: ObservableObject {
     @Published private(set) var ledger = Ledger()
     @Published private(set) var groups: [AccountGroup] = []
     @Published private(set) var rows: [RegisterRow] = []
+    /// In the whole register on screen, before searching.
+    @Published private(set) var longestAmounts = LongestAmounts()
     @Published private(set) var netWorth = Money.zero
     /// Read from the disk only while something shows it.
     @Published private(set) var backups: [BackupRow] = []
@@ -85,7 +87,10 @@ final class LedgerModel: ObservableObject {
     private var store: LedgerStore?
     /// Every row of the register on screen, before searching.
     private var register: [RegisterRow] = [] {
-        didSet { prepared = nil }
+        didSet {
+            prepared = nil
+            longestAmounts = LongestAmounts(register)
+        }
     }
     /// The same rows, ready to search. Made when a search starts.
     private var prepared: RegisterSearch?

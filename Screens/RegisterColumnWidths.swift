@@ -1,4 +1,5 @@
 import AppKit
+import BudgieCore
 import SwiftUI
 
 enum RegisterColumn: String, CaseIterable {
@@ -59,6 +60,26 @@ struct ColumnChanges: RawRepresentable, Equatable {
     private static func key(_ columns: [RegisterColumn]) -> String { columns.map(\.rawValue).joined(separator: "-") }
 }
 
+/// The most characters any amount takes in each money column, so the columns can fit them.
+struct LongestAmounts: Equatable {
+    /// Room for "$1,234.56", so a small first amount doesn't make a narrow column.
+    private static let fewest = 9
+
+    private var characters: [RegisterColumn: Int] = [:]
+
+    init(_ rows: [RegisterRow] = []) {
+        let amounts = rows.map(\.amount), balances = rows.compactMap(\.balance)
+        // The largest and smallest are the longest, so only they are written out.
+        let (most, least) = (amounts.max() ?? .zero, amounts.min() ?? .zero)
+        characters[.inflow] = max(most, .zero).size.count
+        characters[.outflow] = min(least, .zero).size.count
+        characters[.signed] = max(most.dollars.count, least.dollars.count)
+        characters[.balance] = max((balances.max() ?? .zero).dollars.count, (balances.min() ?? .zero).dollars.count)
+    }
+
+    func widths(_ theme: Theme) -> [RegisterColumn: CGFloat] { characters.mapValues { theme.amountWidth(max(Self.fewest, $0)) } }
+}
+
 /// Shares the width out. Dates and money get what they need, and the words share the rest.
 /// Columns can be dragged wider than the window, and never leave a gap at its edge.
 struct RegisterColumnWidths: Equatable {
@@ -75,15 +96,19 @@ struct RegisterColumnWidths: Equatable {
 
     func minimum(_ column: RegisterColumn) -> CGFloat { column.minimum(dateWidth: dateWidth) }
 
-    init(width: CGFloat, showsAccount: Bool, columns style: AmountColumns, dateWidth: CGFloat = 92, changes: ColumnChanges = .init()) {
+    init(width: CGFloat, showsAccount: Bool, columns style: AmountColumns, dateWidth: CGFloat = 92,
+         amountWidths: [RegisterColumn: CGFloat] = [:], changes: ColumnChanges = .init()) {
         // An account's own register shows its balance instead of its name.
         let columns: [RegisterColumn] = [.date] + (showsAccount ? [.account] : []) + [.payee, .category, .memo]
             + (style == .signed ? [.signed] : [.outflow, .inflow]) + (showsAccount ? [] : [.balance])
-        var normal: [RegisterColumn: CGFloat] = [.date: dateWidth, .outflow: 118, .inflow: 118, .signed: 118, .balance: 126].filter { columns.contains($0.key) }
+        var normal: [RegisterColumn: CGFloat] = [.date: dateWidth, .outflow: 118, .inflow: 118, .signed: 118, .balance: 126]
+            .merging(amountWidths) { max($0, $1) }.filter { columns.contains($0.key) }
         let shares: [RegisterColumn: CGFloat] = [.account: 0.9, .payee: 1.1, .category: 1.2, .memo: 0.7].filter { columns.contains($0.key) }
-        let rest = max(240, width - normal.values.reduce(0, +) - Self.gap * CGFloat(columns.count - 1) - Self.margin * 2)
+        // The words get narrow before the money is pushed past the window's edge.
+        let least = shares.keys.map { $0.minimum(dateWidth: dateWidth) }.reduce(0, +)
+        let rest = max(0, width - least - normal.values.reduce(0, +) - Self.gap * CGFloat(columns.count - 1) - Self.margin * 2)
         let total = shares.values.reduce(0, +)
-        for (column, share) in shares { normal[column] = rest * share / total }
+        for (column, share) in shares { normal[column] = column.minimum(dateWidth: dateWidth) + rest * share / total }
 
         let moved = changes[columns]
         var widths = normal

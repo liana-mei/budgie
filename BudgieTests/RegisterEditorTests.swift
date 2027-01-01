@@ -522,7 +522,7 @@ final class RegisterEditorTests: XCTestCase {
         let desk: () -> Ledger
         var body: some View {
             RegisterScreen(editor: editor, title: "Fake Checking", balance: .zero, rows: desk().register(for: editor.account),
-                           ledger: desk(), search: .constant(""))
+                           longest: LongestAmounts(desk().register(for: editor.account)), ledger: desk(), search: .constant(""))
         }
     }
     private final class KeyWindow: NSWindow {
@@ -641,7 +641,8 @@ final class RegisterEditorTests: XCTestCase {
         let edges = handles(root).map { $0.convert($0.bounds, to: root).midX }.sorted()
         let gaps = zip(edges, edges.dropFirst()).map { $1 - $0 }
         XCTAssertEqual(edges.count, 6, "The date's edge is out of sight")
-        XCTAssertEqual(gaps.last ?? 0, 138, accuracy: 1)
+        let balance = try XCTUnwrap(LongestAmounts(rows).widths(Theme())[.balance])
+        XCTAssertEqual(gaps.last ?? 0, max(126, balance) + RegisterColumnWidths.gap, accuracy: 1)
         XCTAssertGreaterThan(edges[0], 700)
         window.contentView = nil
     }

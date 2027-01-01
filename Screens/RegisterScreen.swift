@@ -31,6 +31,8 @@ struct RegisterScreen: View {
     /// Nil when the list covers every account.
     let balance: Money?
     let rows: [RegisterRow]
+    /// From every row, not just the ones found by a search, so searching doesn't move the columns.
+    let longest: LongestAmounts
     let ledger: Ledger
     @Binding var search: String
 
@@ -69,7 +71,8 @@ struct RegisterScreen: View {
             GeometryReader { space in
                 // The columns keep their widths beside the panel, so nothing jumps or gets cut short.
                 let widths = RegisterColumnWidths(width: space.size.width + (editor.newCategory == nil ? 0 : NewCategoryPanel.width),
-                                                  showsAccount: balance == nil, columns: columns, dateWidth: theme.ledgerWidth(dates.longest), changes: columnChanges)
+                                                  showsAccount: balance == nil, columns: columns, dateWidth: theme.ledgerWidth(dates.longest),
+                                                  amountWidths: longest.widths(theme), changes: columnChanges)
                 VStack(spacing: 0) {
                     RegisterHeadings(widths: widths, visible: space.size.width, scrolled: scrolled, changes: $columnChanges)
                     Divider()

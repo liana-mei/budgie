@@ -94,6 +94,7 @@ final class LedgerModelTests: XCTestCase {
         for _ in 0..<100 where model.rows == all { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(model.rows, RegisterSearch(all).rows(matching: payee))
         XCTAssertLessThan(model.rows.count, all.count)
+        XCTAssertEqual(model.longestAmounts, LongestAmounts(all), "The columns stay put")
         model.search = ""
         XCTAssertEqual(model.rows, all)
     }

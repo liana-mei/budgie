@@ -1,3 +1,5 @@
+import AppKit
+import BudgieCore
 import XCTest
 
 final class RegisterColumnWidthsTests: XCTestCase {
@@ -48,6 +50,39 @@ final class RegisterColumnWidthsTests: XCTestCase {
         XCTAssertEqual(widths[.date], 160)
         XCTAssertEqual(total(widths), 900, accuracy: 0.01)
         XCTAssertEqual(widths.minimum(.date), 160)
+    }
+
+    func testAmountsFitBeforeWordsGetRoom() throws {
+        let theme = Theme()
+        for account in [Money(cents: 1_000), Money(cents: 12_345_678), Money(cents: -123_456_789)] {
+            var ledger = Ledger()
+            let checking = Account(name: "Fake Checking", kind: .checking), food = BudgetCategory(name: "Fake Food")
+            try ledger.add(checking)
+            try ledger.add(food)
+            try ledger.setOpeningBalance(of: checking.id, to: account, on: CalendarDay("2001-01-01")!)
+            try ledger.add(LedgerTransaction(date: CalendarDay("2001-01-02")!, payee: "Fake Shop", account: checking.id,
+                                             splits: [Split(food.id, Money(cents: 250_000))]))
+            let rows = ledger.register(for: checking.id), longest = LongestAmounts(rows).widths(theme)
+            func fits(_ text: String, _ width: CGFloat) { XCTAssertLessThanOrEqual((text as NSString).size(withAttributes: [.font: theme.ledgerField]).width, width) }
+            for style in AmountColumns.allCases {
+                let widths = RegisterColumnWidths(width: 1_000, showsAccount: false, columns: style, dateWidth: theme.ledgerWidth(10), amountWidths: longest)
+                for row in rows {
+                    fits(try XCTUnwrap(row.balance).dollars, widths[.balance])
+                    if style == .signed { fits(row.amount.dollars, widths[.signed]) } else {
+                        fits(row.amount.size, widths[row.amount < .zero ? .outflow : .inflow])
+                    }
+                }
+                XCTAssertEqual(total(widths), 1_000, accuracy: 0.01, "The balance is in view")
+            }
+        }
+    }
+
+    func testWordsGetNarrowBeforeTheBalanceLeavesTheWindow() {
+        let money: [RegisterColumn: CGFloat] = [.outflow: 131, .inflow: 131, .balance: 146]
+        let widths = RegisterColumnWidths(width: 860, showsAccount: false, columns: .outAndIn, dateWidth: 158, amountWidths: money)
+        XCTAssertEqual(total(widths), 860, accuracy: 0.01)
+        for (column, width) in money { XCTAssertEqual(widths[column], width) }
+        for column in [RegisterColumn.payee, .category, .memo] { XCTAssertGreaterThanOrEqual(widths[column], 60) }
     }
 
     func testWidthsAreRemembered() throws {
