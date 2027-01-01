@@ -82,7 +82,6 @@ struct EntryRow: View {
 
     private var footer: some View {
         HStack(spacing: RegisterColumnWidths.gap) {
-            Text("Tab for the next box, Return to save, Escape to cancel").foregroundStyle(theme.quiet).lineLimit(1)
             Spacer()
             Button("Cancel") { editor.cancel() }
             Button("Save") { editor.commit() }
