@@ -27,7 +27,17 @@ struct ThemedPicker<Value: Hashable>: NSViewRepresentable {
     func updateNSView(_ button: NSPopUpButton, context: Context) {
         context.coordinator.parent = self
         button.setAccessibilityLabel(name)
-        button.font = theme.bodyField
+        let titles = groups.flatMap { [$0.name ?? ""] + $0.options.map(\.title) }
+        // Replacing an open list would lose the click on it.
+        if context.coordinator.titles != titles || button.font != theme.bodyField {
+            context.coordinator.titles = titles
+            button.font = theme.bodyField
+            button.menu = menu()
+        }
+        button.select(button.menu?.items.first { $0.representedObject as? Value == selection })
+    }
+
+    private func menu() -> NSMenu {
         let menu = NSMenu()
         for group in groups {
             if let name = group.name {
@@ -42,8 +52,7 @@ struct ThemedPicker<Value: Hashable>: NSViewRepresentable {
                 menu.addItem(item)
             }
         }
-        button.menu = menu
-        button.select(menu.items.first { $0.representedObject as? Value == selection })
+        return menu
     }
 
     private func styled(_ text: String) -> NSAttributedString { NSAttributedString(string: text, attributes: [.font: theme.bodyField]) }
@@ -51,6 +60,7 @@ struct ThemedPicker<Value: Hashable>: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject {
         var parent: ThemedPicker
+        var titles: [String] = []
 
         init(_ parent: ThemedPicker) { self.parent = parent }
 

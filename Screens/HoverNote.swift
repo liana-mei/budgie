@@ -1,15 +1,16 @@
 import AppKit
 import SwiftUI
 
-/// A warning symbol that explains itself as soon as you point at it or click it.
+/// A symbol that explains itself as soon as you point at it or click it.
 /// Mac tooltips don't show inside the account forms, and are slow to appear elsewhere.
 struct HoverNote: View {
     @Environment(\.theme) private var theme
     let text: String
+    var isWarning = true
 
     var body: some View {
-        Image(systemName: "exclamationmark.triangle")
-            .foregroundStyle(theme.moneyOut)
+        Image(systemName: isWarning ? "exclamationmark.triangle" : "info.circle")
+            .foregroundStyle(isWarning ? theme.moneyOut : theme.quiet)
             .accessibilityLabel(text)
             .padding(4)
             .overlay { HoverArea(text: text, theme: theme).accessibilityHidden(true) }
@@ -37,6 +38,16 @@ struct HoverArea: NSViewRepresentable {
         }
 
         required init?(coder: NSCoder) { nil }
+
+        /// Closing a form with the keyboard leaves the pointer where it was, so nothing else would close the note.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            guard let window else { return hide() }
+            NotificationCenter.default.addObserver(self, selector: #selector(windowLeft), name: NSWindow.didResignKeyNotification, object: window)
+        }
+
+        @objc private func windowLeft() { hide() }
 
         override func mouseEntered(with event: NSEvent) { show() }
         override func mouseExited(with event: NSEvent) { hide() }

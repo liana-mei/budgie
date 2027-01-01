@@ -21,7 +21,9 @@ struct RegisterScreen: View {
     @Environment(\.theme) private var theme
     @Environment(\.undoManager) private var undoManager
     @AppStorage(AmountColumns.settingName) private var columns = AmountColumns.outAndIn
+    @AppStorage(DateStyle.settingName) private var dates = DateStyle()
     @AppStorage(ColumnChanges.settingName) private var columnChanges = ColumnChanges()
+    @StateObject private var scrolled = SidewaysScroll()
     @ObservedObject var editor: RegisterEditor
 
     let title: String
@@ -44,11 +46,11 @@ struct RegisterScreen: View {
             .padding()
             GeometryReader { space in
                 let widths = RegisterColumnWidths(width: space.size.width, showsAccount: balance == nil, columns: columns,
-                                                  changes: columnChanges)
+                                                  dateWidth: theme.ledgerWidth(dates.longest), changes: columnChanges)
                 VStack(spacing: 0) {
-                    headings(widths)
+                    RegisterHeadings(widths: widths, visible: space.size.width, scrolled: scrolled, changes: $columnChanges)
                     Divider()
-                    list(widths)
+                    GeometryReader { list(widths, $0.size) }
                 }
             }
         }
@@ -64,22 +66,26 @@ struct RegisterScreen: View {
 
     // MARK: List
 
-    private func list(_ widths: RegisterColumnWidths) -> some View {
+    private func list(_ widths: RegisterColumnWidths, _ visible: CGSize) -> some View {
         ScrollViewReader { scroll in
-            ScrollView {
+            ScrollView([.horizontal, .vertical]) {
                 LazyVStack(spacing: 0) {
                     if editor.target == .new {
-                        EntryRow(editor: editor, widths: widths, columns: columns, ledger: ledger).id(Self.newRow)
+                        entry(widths, visible.width).id(Self.newRow)
                     }
                     ForEach(rows) { row in
                         if editor.target == .row(row.id) {
-                            EntryRow(editor: editor, widths: widths, columns: columns, ledger: ledger)
+                            entry(widths, visible.width)
                         } else {
                             finished(row, widths)
                         }
                     }
                 }
+                .frame(width: max(visible.width, widths.total))
+                // A few rows stay at the top. More than fit make it taller, so it scrolls.
+                .frame(minHeight: visible.height, alignment: .top)
             }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { scrolled.x = $1 }
             .onChange(of: editor.target) { if editor.target == .new { scroll.scrollTo(Self.newRow, anchor: .top) } }
             .onChange(of: editor.selected) { if editor.target == nil, let id = editor.selected { scroll.scrollTo(id) } }
         }
@@ -111,30 +117,13 @@ struct RegisterScreen: View {
         }
     }
 
-    private func headings(_ widths: RegisterColumnWidths) -> some View {
-        HStack(spacing: RegisterColumnWidths.gap) {
-            ForEach(widths.columns, id: \.self) { column in
-                Text(column.title)
-                    .font(theme.body)
-                    .foregroundStyle(theme.quiet)
-                    .lineLimit(1)
-                    .frame(width: widths[column], alignment: column.isMoney ? .trailing : .leading)
-                    .overlay(alignment: .trailing) {
-                        if column != widths.columns.last {
-                            // Sits in the gap after the heading.
-                            ColumnEdge(column: column, widths: widths, changes: $columnChanges)
-                                .offset(x: RegisterColumnWidths.gap)
-                        }
-                    }
-            }
-        }
-        .padding(.horizontal, RegisterColumnWidths.margin)
-        .padding(.bottom, 6)
+    private func entry(_ widths: RegisterColumnWidths, _ visible: CGFloat) -> some View {
+        EntryRow(editor: editor, scrolled: scrolled, visible: visible, widths: widths, columns: columns, ledger: ledger)
     }
 
     private func finished(_ row: RegisterRow, _ widths: RegisterColumnWidths) -> some View {
         HStack(spacing: RegisterColumnWidths.gap) {
-            cell(row.date.text, widths[.date])
+            cell(dates.text(row.date), widths[.date])
             if balance == nil { cell(row.account, widths[.account]) }
             cell(row.payee, widths[.payee])
             cell(row.detail, widths[.category])
@@ -173,10 +162,53 @@ struct RegisterScreen: View {
     }
 }
 
+/// How far the register is scrolled to the right. Kept apart from the list, so scrolling doesn't redraw every row.
+@MainActor
+final class SidewaysScroll: ObservableObject {
+    @Published var x: CGFloat = 0
+}
+
+/// The headings stay put when the rows scroll up and down, and move with them sideways.
+private struct RegisterHeadings: View {
+    @Environment(\.theme) private var theme
+    let widths: RegisterColumnWidths
+    let visible: CGFloat
+    @ObservedObject var scrolled: SidewaysScroll
+    @Binding var changes: ColumnChanges
+
+    var body: some View {
+        HStack(spacing: RegisterColumnWidths.gap) {
+            ForEach(widths.columns, id: \.self) { column in
+                Text(column.title)
+                    .font(theme.body)
+                    .foregroundStyle(theme.quiet)
+                    .lineLimit(1)
+                    .frame(width: widths[column], alignment: column.isMoney ? .trailing : .leading)
+                    .overlay(alignment: .trailing) {
+                        // Sits in the gap after the heading. One scrolled out of sight can't be grabbed.
+                        if edge(of: column) > scrolled.x {
+                            ColumnEdge(column: column, widths: widths, changes: $changes).offset(x: RegisterColumnWidths.gap)
+                        }
+                    }
+            }
+        }
+        .padding(.horizontal, RegisterColumnWidths.margin)
+        .padding(.bottom, 6)
+        .offset(x: -scrolled.x)
+        .frame(width: visible, alignment: .leading)
+        .clipped()
+    }
+
+    private func edge(of column: RegisterColumn) -> CGFloat {
+        let before = widths.columns.prefix { $0 != column }
+        return RegisterColumnWidths.margin + before.map { widths[$0] + RegisterColumnWidths.gap }.reduce(0, +) + widths[column]
+    }
+}
+
 extension RegisterRow {
     /// Every word must appear somewhere in the row. Amounts match with or without the dollar sign and commas.
-    func matches(_ search: String) -> Bool {
-        let places = [date.text, account, payee, memo, detail, amount.size, amount.size.filter { $0 != "," }]
+    func matches(_ search: String, dates: DateStyle = .init()) -> Bool {
+        let places = [date.text, dates.text(date), account, payee, memo, detail, amount.size, amount.size.filter { $0 != "," }]
         return search.split(whereSeparator: \.isWhitespace).allSatisfy { word in
             places.contains { $0.localizedStandardContains(String(word)) }
         }

@@ -12,8 +12,15 @@ final class FakeLedgerModel: ObservableObject {
         let madeAt: Date?
 
         var id: String { backup.id }
-        /// Such as "Dec 31, 2001 at 4:52 PM", in the Mac's own style.
-        var when: String { madeAt?.formatted(date: .abbreviated, time: .shortened) ?? backup.day }
+        let dates: DateStyle
+
+        /// Such as "2001-12-31 at 4:52 PM", with the date as chosen in Settings.
+        var when: String {
+            guard let madeAt else { return CalendarDay(backup.day).map(dates.text) ?? backup.day }
+            let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: madeAt)
+            guard let day = CalendarDay(year: parts.year ?? 0, month: parts.month ?? 0, day: parts.day ?? 0) else { return backup.day }
+            return "\(dates.text(day)) at \(madeAt.formatted(date: .omitted, time: .shortened))"
+        }
     }
 
     enum PassphraseUse: Identifiable {
@@ -55,8 +62,14 @@ final class FakeLedgerModel: ObservableObject {
         ledger: { [weak self] in self?.ledger ?? Ledger() },
         save: { [weak self] in try self?.save($0) },
         columns: { UserDefaults.standard.string(forKey: AmountColumns.settingName).flatMap(AmountColumns.init) ?? .outAndIn },
+        dates: { [weak self] in self?.dates ?? DateStyle() },
         today: { .today() },
         report: { [weak self] in self?.notice = $0 })
+
+    private var dates: DateStyle { UserDefaults.standard.string(forKey: DateStyle.settingName).flatMap(DateStyle.init) ?? DateStyle() }
+
+    /// The lists built here show dates, so they are built again.
+    func datesChanged() { refresh() }
 
     var ledger: Ledger { store?.ledger ?? Ledger() }
 
@@ -106,17 +119,17 @@ final class FakeLedgerModel: ObservableObject {
     // MARK: Accounts. Each form waits for a half-typed row to be finished or fixed.
 
     func addAccount() {
-        if !isAsking, editor.leave() { accountForm = AccountForm(today: .today()) }
+        if !isAsking, editor.leave() { accountForm = AccountForm(today: .today(), dates: dates) }
     }
 
     func editAccount(_ id: RecordID<Account>) {
         guard !isAsking, editor.leave(), let account = ledger.accounts[id] else { return }
-        accountForm = AccountForm(editing: account, today: .today())
+        accountForm = AccountForm(editing: account, today: .today(), dates: dates)
     }
 
     func updateBalance(_ id: RecordID<Account>) {
         guard !isAsking, editor.leave(), let account = ledger.accounts[id] else { return }
-        accountForm = AccountForm(updatingBalanceOf: account, today: .today())
+        accountForm = AccountForm(updatingBalanceOf: account, today: .today(), dates: dates)
     }
 
     func canUpdateBalance(_ id: RecordID<Account>) -> Bool {
@@ -246,7 +259,7 @@ final class FakeLedgerModel: ObservableObject {
 
     private func refresh() {
         backups = LedgerStore.backups(in: folder)
-            .map { BackupRow(backup: $0, madeAt: $0.madeAt) }
+            .map { BackupRow(backup: $0, madeAt: $0.madeAt, dates: dates) }
             .sorted { ($0.madeAt ?? .distantPast) > ($1.madeAt ?? .distantPast) }
         // Added to any other message, never in place of it.
         if let problem = store?.backupProblem { notice = [notice, problem.message].compactMap { $0 }.joined(separator: "\n\n") }
@@ -281,7 +294,7 @@ final class FakeLedgerModel: ObservableObject {
     }
 
     private func filterRows() {
-        rows = search.isEmpty ? register : register.filter { $0.matches(search) || editor.target == .row($0.id) }
+        rows = search.isEmpty ? register : register.filter { $0.matches(search, dates: dates) || editor.target == .row($0.id) }
     }
 }
 

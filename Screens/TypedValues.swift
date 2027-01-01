@@ -36,26 +36,3 @@ extension Money {
 private extension String {
     func padding(to length: Int) -> String { self + String(repeating: "0", count: max(0, length - count)) }
 }
-
-extension CalendarDay {
-    /// Reads "2001-01-31", "1/31/2001", "1/31/01", "1/31" or just "31". Missing parts come from another date.
-    init?(typed text: String, near other: CalendarDay) {
-        let parts = text.split(omittingEmptySubsequences: false) { "/-. ".contains($0) }
-        guard (1...3).contains(parts.count), parts.allSatisfy({ !$0.isEmpty && $0.count <= 4 && $0.allSatisfy { $0.isASCII && $0.isNumber } }) else { return nil }
-        let numbers = parts.compactMap { Int($0) }
-        switch numbers.count {
-        case 1: self.init(year: other.year, month: other.month, day: numbers[0])
-        case 2: self.init(year: other.year, month: numbers[0], day: numbers[1])
-        default:
-            if parts[0].count == 4 {
-                self.init(year: numbers[0], month: numbers[1], day: numbers[2])
-            } else if parts[2].count == 2 {
-                self.init(year: 2000 + numbers[2], month: numbers[0], day: numbers[1])
-            } else if parts[2].count == 4 {
-                self.init(year: numbers[2], month: numbers[0], day: numbers[1])
-            } else {
-                return nil
-            }
-        }
-    }
-}

@@ -153,6 +153,7 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 
 - You type straight into a row of the register. Tab moves between fields, and Tab from the last one saves the row and starts the next. A new row starts with today's date, then with the last date used. Return saves, Escape cancels, and Command-Z undoes adding, editing and deleting until you quit.
 - Amounts have Outflow and Inflow columns. A display setting switches to one column with plus and minus.
+- Dates are shown in the format typed in Settings, such as `mm/dd/yy` or `dd mmm yyyy`. Typed dates are read in the same order, so the day comes first if the format puts it first. Saved data and file names always use `yyyy-mm-dd`.
 - The category field suggests existing categories as you type, with "+ New Category" last. That opens a panel on the right to set where the category is nested and its color, then returns you to the row.
 - A Categories page in Settings renames, reorders, colors and nests categories. Nesting has no fixed limit. Phase 2 decides which levels can hold budget money.
 

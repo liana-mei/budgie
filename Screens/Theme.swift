@@ -56,6 +56,11 @@ struct Theme: Sendable {
     /// The ledger and body fonts and the text color again, for the parts that are Mac views, such as text boxes and dropdowns.
     var ledgerField: NSFont { field(ledgerFace, "Light", .light) }
     var bodyField: NSFont { field(headerFace, "Regular", .regular) }
+    /// The width of a ledger text box that fits this many characters.
+    func ledgerWidth(_ characters: Int) -> CGFloat {
+        let text = String(repeating: "0", count: characters) as NSString
+        return max(60, text.size(withAttributes: [.font: ledgerField]).width.rounded(.up) + 14)
+    }
     var fieldText: NSColor { nsColor(textShade) }
 
     /// For a balance, where only owing money stands out.

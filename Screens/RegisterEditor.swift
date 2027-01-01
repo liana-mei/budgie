@@ -65,6 +65,7 @@ final class RegisterEditor: ObservableObject {
     private let ledger: () -> Ledger
     private let save: ((inout Ledger) throws -> Void) throws -> Void
     private let columns: () -> AmountColumns
+    private let dates: () -> DateStyle
     private let today: () -> CalendarDay
     private let report: (String) -> Void
 
@@ -78,10 +79,11 @@ final class RegisterEditor: ObservableObject {
 
     /// `save` must throw if the change wasn't saved. `report` shows a message when no row is open.
     init(ledger: @escaping () -> Ledger, save: @escaping ((inout Ledger) throws -> Void) throws -> Void,
-         columns: @escaping () -> AmountColumns, today: @escaping () -> CalendarDay, report: @escaping (String) -> Void) {
+         columns: @escaping () -> AmountColumns, dates: @escaping () -> DateStyle, today: @escaping () -> CalendarDay, report: @escaping (String) -> Void) {
         self.ledger = ledger
         self.save = save
         self.columns = columns
+        self.dates = dates
         self.today = today
         self.report = report
     }
@@ -99,7 +101,7 @@ final class RegisterEditor: ObservableObject {
             return report("This account is archived. To add a transaction, edit the account and turn off Archived.")
         }
         let usual = account ?? lastAccount
-        open(TransactionDraft(date: lastDate ?? today(), account: usual.flatMap { ledger.accounts[$0]?.isArchived == false ? $0 : nil }, in: ledger),
+        open(TransactionDraft(date: lastDate ?? today(), account: usual.flatMap { ledger.accounts[$0]?.isArchived == false ? $0 : nil }, in: ledger, dates: dates()),
              as: .new, at: .date)
     }
 
@@ -107,7 +109,7 @@ final class RegisterEditor: ObservableObject {
         guard target != .row(id), leave() else { return }
         let ledger = ledger()
         guard let transaction = ledger.transactions[id.transaction], !transaction.isDeleted else { return }
-        guard let draft = TransactionDraft(transaction, from: id.account, in: ledger) else {
+        guard let draft = TransactionDraft(transaction, from: id.account, in: ledger, dates: dates()) else {
             return report("This transfer involves more than two accounts, so it can't be edited here.")
         }
         selected = id
@@ -204,7 +206,7 @@ final class RegisterEditor: ObservableObject {
         // Parts left out of an old row's date come from that row, so "3/6" can't move it to another year.
         let near = draft.original?.date ?? lastDate ?? today()
         do {
-            let new = try draft.transaction(columns(), near: near, enteredAt: .now, in: ledger())
+            let new = try draft.transaction(columns(), near: near, today: today(), enteredAt: .now, in: ledger())
             if let old = draft.original {
                 if draft != start { try apply("Edit Transaction", { try $0.update(new) }, undo: { try $0.update(old) }) }
             } else {

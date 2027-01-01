@@ -9,6 +9,7 @@ final class RegisterEditorTests: XCTestCase {
     @MainActor private final class Desk {
         var ledger = Ledger()
         var columns = AmountColumns.outAndIn
+        var dates = DateStyle()
         var failSaving = false
         var reported: [String] = []
         let undo = UndoManager()
@@ -28,7 +29,7 @@ final class RegisterEditorTests: XCTestCase {
                 try change(&new)
                 self.ledger = new
             },
-            columns: { self.columns }, today: { CalendarDay("2001-03-15")! }, report: { self.reported.append($0) })
+            columns: { self.columns }, dates: { self.dates }, today: { CalendarDay("2001-03-15")! }, report: { self.reported.append($0) })
 
         init() throws {
             for account in [checking, savings, brokerage] { try ledger.add(account) }
@@ -213,6 +214,33 @@ final class RegisterEditorTests: XCTestCase {
         }
     }
 
+    func testTypingInAnotherDateStyle() throws {
+        let desk = try Desk()
+        desk.dates = try XCTUnwrap(DateStyle(rawValue: "dd/mm/yy"))
+        desk.editor.beginNew()
+        XCTAssertEqual(desk.editor.text(at: .date), "15/03/01")
+        for text in ["3/6", "Fake Shop", "food", "", "", "20"] { desk.tab(text.isEmpty ? nil : text) }
+        let entry = try XCTUnwrap(desk.entries.first)
+        XCTAssertEqual(entry.date.text, "2001-06-03", "The day comes first")
+        desk.editor.cancel()
+        desk.editor.beginEditing(.init(transaction: entry.id, account: desk.checking.id))
+        desk.editor.type("Fake Store", at: .payee)
+        desk.step { XCTAssertTrue(desk.editor.commit()) }
+        XCTAssertEqual(desk.entries.first?.date, entry.date, "Editing something else leaves the date alone")
+    }
+
+    func testTwoDigitYearsAfterAVeryOldRow() throws {
+        let desk = try Desk()
+        desk.dates = try XCTUnwrap(DateStyle(rawValue: "mm/dd/yy"))
+        func add(_ date: String?) { for text in [date, "Fake Shop", "food", nil, nil, "20"] { desk.tab(text) } }
+        desk.editor.beginNew()
+        add("1950-03-05")
+        add(nil)
+        XCTAssertEqual(desk.entries.map(\.date.year), [1950, 1950], "Left as it was, the date keeps its century")
+        add("1/2/01")
+        XCTAssertEqual(desk.entries.last?.date.text, "2001-01-02", "Typed, it is near today")
+    }
+
     func testAnArchivedAccountTakesNoNewRows() throws {
         let desk = try Desk()
         try desk.ledger.setArchived(true, desk.checking.id)
@@ -297,7 +325,7 @@ final class RegisterEditorTests: XCTestCase {
             for row in before.register() {
                 desk.editor.beginEditing(row.id)
                 let draft = try XCTUnwrap(desk.editor.draft)
-                let same = try draft.transaction(columns, near: CalendarDay("2001-01-01")!, enteredAt: .now, in: before)
+                let same = try draft.transaction(columns, near: CalendarDay("2001-01-01")!, today: CalendarDay("2001-01-01")!, enteredAt: .now, in: before)
                 let old = try XCTUnwrap(before.transactions[row.id.transaction])
                 XCTAssertEqual(Set(same.lines), Set(old.lines))
                 XCTAssertEqual([same.payee, same.memo, same.date.text], [old.payee, old.memo, old.date.text])
@@ -414,8 +442,8 @@ final class RegisterEditorTests: XCTestCase {
             "1/31",
             "01-31",
         ]
-        for way in ways { XCTAssertEqual(CalendarDay(typed: way, near: near)?.text, "2001-01-31", way) }
-        XCTAssertEqual(CalendarDay(typed: "7", near: near)?.text, "2001-03-07")
+        for way in ways { XCTAssertEqual(DateStyle().date(typed: way, near: near)?.text, "2001-01-31", way) }
+        XCTAssertEqual(DateStyle().date(typed: "7", near: near)?.text, "2001-03-07")
         let notDates = [
             "",
             "x",
@@ -425,7 +453,7 @@ final class RegisterEditorTests: XCTestCase {
             "1//2",
             "1/31/200",
         ]
-        for text in notDates { XCTAssertNil(CalendarDay(typed: text, near: near), text) }
+        for text in notDates { XCTAssertNil(DateStyle().date(typed: text, near: near), text) }
     }
 
     // MARK: Real key presses in the real screen
@@ -440,6 +468,67 @@ final class RegisterEditorTests: XCTestCase {
     }
     private final class KeyWindow: NSWindow {
         override var canBecomeKey: Bool { true }
+    }
+
+    func testScrollingSidewaysWithWideColumns() throws {
+        let setting = ColumnChanges.settingName, saved = UserDefaults.standard.string(forKey: setting)
+        defer { UserDefaults.standard.set(saved, forKey: setting) }
+        var changes = ColumnChanges()
+        let normal = RegisterColumnWidths(width: 1000, showsAccount: false, columns: .outAndIn)
+        changes[normal.columns] = normal.dragging(.payee, by: 1_200)
+        UserDefaults.standard.set(changes.rawValue, forKey: setting)
+
+        let desk = try Desk()
+        for n in 1...60 {
+            try desk.ledger.add(LedgerTransaction(date: CalendarDay(year: 2001, month: 1 + n / 28, day: 1 + n % 28)!, payee: "Fake \(n)",
+                                                  account: desk.checking.id, splits: [Split(desk.food.id, Money(cents: n))]))
+        }
+        let window = KeyWindow(contentRect: .init(x: 0, y: 0, width: 1000, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Host(editor: desk.editor, desk: { desk.ledger }))
+        func wait(_ seconds: Double = 0.2) { RunLoop.main.run(until: .now + seconds) }
+        wait(0.3)
+        func all<V: NSView>(_ kind: V.Type, in view: NSView) -> [V] { [view as? V].compactMap { $0 } + view.subviews.flatMap { all(kind, in: $0) } }
+        let root = try XCTUnwrap(window.contentView)
+        let list = try XCTUnwrap(all(NSScrollView.self, in: root).first { ($0.documentView?.frame.width ?? 0) > 2_000 }, "Wider than the window")
+        func x() -> CGFloat { list.contentView.bounds.minX }
+        XCTAssertEqual(x(), 0, accuracy: 1)
+        XCTAssertEqual(list.frame.width, 1000, accuracy: 1)
+
+        // Tab reaches a box out of sight on the right, and it scrolls into view.
+        desk.editor.beginNew()
+        wait()
+        for text in ["", "Fake Shop", "food", "", "", "20"] {
+            desk.tab(text.isEmpty ? nil : text)
+            wait(0.1)
+            let box = try XCTUnwrap(all(EntryField.Box.self, in: root).first { $0.currentEditor() != nil })
+            let place = box.convert(box.bounds, to: root)
+            XCTAssertGreaterThanOrEqual(place.minX, -1)
+            XCTAssertLessThanOrEqual(min(place.maxX, place.minX + 900), 1001, "Its start, when it is wider than the window")
+        }
+        XCTAssertEqual(x(), 0, accuracy: 30, "The next row starts back at its date")
+        desk.editor.cancel()
+
+        // Moving through the rows leaves the sideways position alone.
+        list.contentView.scroll(to: .init(x: 500, y: 0))
+        list.reflectScrolledClipView(list.contentView)
+        wait()
+        let rows = desk.ledger.register(for: desk.checking.id)
+        XCTAssertGreaterThan(list.documentView?.frame.height ?? 0, CGFloat(rows.count) * 20, "Every row can be scrolled to")
+        for (index, isBelow) in [(2, false), (50, true), (1, false)] {
+            desk.editor.select(rows[index].id)
+            wait()
+            XCTAssertEqual(x(), 500, accuracy: 1)
+            if isBelow { XCTAssertGreaterThan(list.contentView.bounds.minY, 500) } else { XCTAssertLessThan(list.contentView.bounds.minY, 100) }
+        }
+        // The headings moved too. Payee's edge is at its column's end, less the 500.
+        func handles(_ view: NSView) -> [NSView] { (String(describing: type(of: view)) == "Handle" ? [view] : []) + view.subviews.flatMap(handles) }
+        let edges = handles(root).map { $0.convert($0.bounds, to: root).midX }.sorted()
+        let gaps = zip(edges, edges.dropFirst()).map { $1 - $0 }
+        XCTAssertEqual(edges.count, 6, "The date's edge is out of sight")
+        XCTAssertEqual(gaps.last ?? 0, 138, accuracy: 1)
+        XCTAssertGreaterThan(edges[0], 700)
+        window.contentView = nil
     }
 
     func testDraggingAColumnEdge() throws {
@@ -470,7 +559,7 @@ final class RegisterEditorTests: XCTestCase {
             }
         }
         let before = edges()
-        XCTAssertEqual(before.count, 6, "One between each pair of the seven columns")
+        XCTAssertEqual(before.count, 7, "One after each of the seven columns")
 
         // The edge after Payee.
         mouse(.leftMouseDown, before[1])
@@ -481,7 +570,7 @@ final class RegisterEditorTests: XCTestCase {
         mouse(.leftMouseUp, before[1] + 30)
         wait()
         let after = edges()
-        for (index, edge) in after.enumerated() { XCTAssertEqual(edge, before[index] + (index == 1 ? 30 : 0), accuracy: 1) }
+        for (index, edge) in after.enumerated() { XCTAssertEqual(edge, before[index] + (index >= 1 ? 30 : 0), accuracy: 1) }
         XCTAssertNotNil(UserDefaults.standard.string(forKey: setting).flatMap(ColumnChanges.init), "Remembered for next time")
 
         for clicks in 1...2 {

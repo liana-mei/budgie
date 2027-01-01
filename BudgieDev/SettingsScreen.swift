@@ -1,3 +1,4 @@
+import BudgieCore
 import BudgieStorage
 import SwiftUI
 
@@ -5,6 +6,8 @@ import SwiftUI
 struct SettingsScreen: View {
     @Environment(\.theme) private var theme
     @AppStorage(AmountColumns.settingName) private var columns = AmountColumns.outAndIn
+    @AppStorage(DateStyle.settingName) private var dates = DateStyle()
+    @StateObject private var typing = DateStyleTyping()
     @ObservedObject var model: FakeLedgerModel
 
     var body: some View {
@@ -13,6 +16,7 @@ struct SettingsScreen: View {
                 LabeledContent("Amounts") {
                     ThemedPicker(name: "Amounts", groups: [.init(options: AmountColumns.allCases.map { ($0.name, $0) })], selection: $columns)
                 }
+                DateStyleRow(typing: typing, dates: $dates, today: .today())
             }
 
             Section {
@@ -50,5 +54,6 @@ struct SettingsScreen: View {
         .formStyle(.grouped)
         .font(theme.body)
         .navigationTitle("Settings")
+        .onChange(of: dates) { model.datesChanged() }
     }
 }

@@ -5,6 +5,9 @@ import SwiftUI
 struct EntryRow: View {
     @Environment(\.theme) private var theme
     @ObservedObject var editor: RegisterEditor
+    @ObservedObject var scrolled: SidewaysScroll
+    /// The width on screen, which can be less than the row's.
+    let visible: CGFloat
     let widths: RegisterColumnWidths
     let columns: AmountColumns
     let ledger: Ledger
@@ -14,6 +17,7 @@ struct EntryRow: View {
             // Above the boxes, so the suggestions never cover it.
             if let problem = editor.problem {
                 Label(problem, systemImage: "exclamationmark.triangle").font(theme.body).foregroundStyle(theme.moneyOut)
+                    .offset(x: scrolled.x)
             }
             HStack(spacing: RegisterColumnWidths.gap) {
                 field(.date, widths[.date])
@@ -37,6 +41,7 @@ struct EntryRow: View {
         }
         .padding(.horizontal, RegisterColumnWidths.margin)
         .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.selection)
     }
 
@@ -88,6 +93,9 @@ struct EntryRow: View {
         }
         .font(theme.body)
         .controlSize(.small)
+        // Stays in view however far the row is scrolled.
+        .frame(width: visible - RegisterColumnWidths.margin * 2)
+        .offset(x: scrolled.x)
     }
 
     private func field(_ place: EntryPlace, _ width: CGFloat, isTrailing: Bool = false) -> some View {

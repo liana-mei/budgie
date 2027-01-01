@@ -14,9 +14,10 @@ enum RegisterColumn: String, CaseIterable {
     }
 
     /// Narrow enough to be useful, but dates and amounts stay readable.
-    var minimum: CGFloat {
+    /// The date's depends on how dates are shown.
+    fileprivate func minimum(dateWidth: CGFloat) -> CGFloat {
         switch self {
-        case .date: 92
+        case .date: dateWidth
         case .outflow, .inflow, .signed, .balance: 96
         case .account, .payee, .category, .memo: 60
         }
@@ -59,23 +60,26 @@ struct ColumnChanges: RawRepresentable, Equatable {
 }
 
 /// Shares the width out. Dates and money get what they need, and the words share the rest.
-/// Dragging an edge moves width between columns, so they always fill the window exactly.
+/// Columns can be dragged wider than the window, and never leave a gap at its edge.
 struct RegisterColumnWidths: Equatable {
     static let gap: CGFloat = 12
     static let margin: CGFloat = 16
 
     let columns: [RegisterColumn]
+    private let dateWidth: CGFloat
     private let normal: [RegisterColumn: CGFloat]
     private let widths: [RegisterColumn: CGFloat]
 
     /// Zero for a column this register doesn't show.
     subscript(column: RegisterColumn) -> CGFloat { widths[column] ?? 0 }
 
-    init(width: CGFloat, showsAccount: Bool, columns style: AmountColumns, changes: ColumnChanges = .init()) {
+    func minimum(_ column: RegisterColumn) -> CGFloat { column.minimum(dateWidth: dateWidth) }
+
+    init(width: CGFloat, showsAccount: Bool, columns style: AmountColumns, dateWidth: CGFloat = 92, changes: ColumnChanges = .init()) {
         // An account's own register shows its balance instead of its name.
         let columns: [RegisterColumn] = [.date] + (showsAccount ? [.account] : []) + [.payee, .category, .memo]
             + (style == .signed ? [.signed] : [.outflow, .inflow]) + (showsAccount ? [] : [.balance])
-        var normal: [RegisterColumn: CGFloat] = [.date: 92, .outflow: 118, .inflow: 118, .signed: 118, .balance: 126].filter { columns.contains($0.key) }
+        var normal: [RegisterColumn: CGFloat] = [.date: dateWidth, .outflow: 118, .inflow: 118, .signed: 118, .balance: 126].filter { columns.contains($0.key) }
         let shares: [RegisterColumn: CGFloat] = [.account: 0.9, .payee: 1.1, .category: 1.2, .memo: 0.7].filter { columns.contains($0.key) }
         let rest = max(240, width - normal.values.reduce(0, +) - Self.gap * CGFloat(columns.count - 1) - Self.margin * 2)
         let total = shares.values.reduce(0, +)
@@ -83,44 +87,46 @@ struct RegisterColumnWidths: Equatable {
 
         let moved = changes[columns]
         var widths = normal
-        for column in columns { widths[column] = max(column.minimum, (normal[column] ?? 0) + (moved[column] ?? 0)) }
-        // A smaller window, or the minimums, can leave the columns too wide together. The roomiest give way first.
-        var spare = normal.values.reduce(0, +) - widths.values.reduce(0, +)
+        for column in columns { widths[column] = max(column.minimum(dateWidth: dateWidth), (normal[column] ?? 0) + (moved[column] ?? 0)) }
+        // Never leave a gap at the end. Too wide is fine, because the register scrolls.
+        let spare = normal.values.reduce(0, +) - widths.values.reduce(0, +)
         if spare > 0 { widths[.payee, default: 0] += spare }
-        for column in columns.sorted(by: { widths[$0, default: 0] - $0.minimum > widths[$1, default: 0] - $1.minimum }) where spare < 0 {
-            let given = min(-spare, max(0, widths[column, default: 0] - column.minimum))
-            widths[column, default: 0] -= given
-            spare += given
-        }
         self.columns = columns
+        self.dateWidth = dateWidth
         self.normal = normal
         self.widths = widths
     }
 
-    /// The changes after dragging a column's right edge. Widening takes from the columns after it, nearest first.
+    /// Every column, with the gaps and margins. Wider than the window once columns have been widened.
+    var total: CGFloat { sum(widths) + Self.gap * CGFloat(columns.count - 1) + Self.margin * 2 }
+
+    /// The changes after dragging a column's right edge. Only that column changes, unless the columns would
+    /// no longer fill the window. Then the next one takes up the space.
     func dragging(_ column: RegisterColumn, by distance: CGFloat) -> [RegisterColumn: CGFloat] {
-        guard let index = columns.firstIndex(of: column), index + 1 < columns.count else { return changes(from: widths) }
         var new = widths
-        if distance < 0 {
-            let moved = min(-distance, max(0, self[column] - column.minimum))
-            new[column, default: 0] -= moved
-            new[columns[index + 1], default: 0] += moved
-        } else {
-            var wanted = distance
-            for next in columns[(index + 1)...] {
-                let taken = min(wanted, max(0, self[next] - next.minimum))
-                new[next, default: 0] -= taken
-                new[column, default: 0] += taken
-                wanted -= taken
-            }
+        new[column] = min(max(self[column] + distance, minimum(column)), max(Self.widest, self[column]))
+        let gap = sum(normal) - sum(new)
+        if gap > 0, let index = columns.firstIndex(of: column) {
+            // The last column has no next one, so it can't shrink past the window's edge.
+            new[index + 1 < columns.count ? columns[index + 1] : column, default: 0] += gap
         }
         return changes(from: new)
     }
 
     /// The changes after putting one column back to its normal width.
     func resetting(_ column: RegisterColumn) -> [RegisterColumn: CGFloat] {
-        dragging(column, by: (normal[column] ?? 0) - self[column])
+        let distance = (normal[column] ?? 0) - self[column]
+        var new = changes(from: widths).merging(dragging(column, by: distance)) { $1 }
+        // Takes back what the next column gained when this one was made narrower.
+        if distance > 0, let index = columns.firstIndex(of: column), index + 1 < columns.count {
+            new[columns[index + 1], default: 0] -= min(distance, max(0, new[columns[index + 1]] ?? 0))
+        }
+        return new
     }
+
+    private static let widest: CGFloat = 2_000
+
+    private func sum(_ widths: [RegisterColumn: CGFloat]) -> CGFloat { widths.values.reduce(0, +) }
 
     private func changes(from widths: [RegisterColumn: CGFloat]) -> [RegisterColumn: CGFloat] {
         widths.merging(normal) { $0 - $1 }

@@ -15,7 +15,7 @@ final class AccountFormTests: XCTestCase {
     }
 
     private func added(_ kind: Account.Kind, _ amount: String, to ledger: inout Ledger, name: String = "Fake Account") throws -> Account {
-        var form = AccountForm(today: today)
+        var form = AccountForm(today: today, dates: .init())
         (form.name, form.kind, form.amount) = (name, kind, amount)
         XCTAssertNil(try apply(form, to: &ledger))
         return try XCTUnwrap(ledger.accounts.values.first { $0.name == name })
@@ -42,7 +42,7 @@ final class AccountFormTests: XCTestCase {
         _ = try added(.checking, "5", to: &ledger)
         let before = ledger
         func refuses(_ change: (inout AccountForm) -> Void, line: UInt = #line) {
-            var form = AccountForm(today: today)
+            var form = AccountForm(today: today, dates: .init())
             form.name = "Fake Second"
             change(&form)
             XCTAssertThrowsError(try apply(form, to: &ledger), line: line) { XCTAssertTrue($0 is AccountForm.Problem, line: line) }
@@ -60,7 +60,7 @@ final class AccountFormTests: XCTestCase {
         var ledger = Ledger()
         let account = try added(.checking, "5", to: &ledger)
         let before = ledger
-        var form = AccountForm(editing: account, today: today)
+        var form = AccountForm(editing: account, today: today, dates: .init())
         XCTAssertNil(try apply(form, to: &ledger), "Nothing changed")
         form.name = " Fake Renamed "
         form.isArchived = true
@@ -85,7 +85,7 @@ final class AccountFormTests: XCTestCase {
         try ledger.add(entry)
         let day = today, undo = UndoManager()
         undo.groupsByEvent = false
-        let editor = RegisterEditor(ledger: { ledger }, save: { try $0(&ledger) }, columns: { .outAndIn }, today: { day }, report: { XCTFail($0) })
+        let editor = RegisterEditor(ledger: { ledger }, save: { try $0(&ledger) }, columns: { .outAndIn }, dates: { .init() }, today: { day }, report: { XCTFail($0) })
         editor.undoManager = undo
         let before = ledger
 
@@ -96,7 +96,7 @@ final class AccountFormTests: XCTestCase {
         XCTAssertTrue(editor.commit())
         undo.endUndoGrouping()
         XCTAssertEqual(ledger.transactions[entry.id]?.lines.first?.account, new.id)
-        var form = AccountForm(editing: old, today: today)
+        var form = AccountForm(editing: old, today: today, dates: .init())
         form.isArchived = true
         let step = try XCTUnwrap(try apply(form, to: &ledger))
         undo.beginUndoGrouping()
@@ -112,7 +112,7 @@ final class AccountFormTests: XCTestCase {
 
     /// The note and the dropdown are Mac views, so this checks the real form, not just the code for it.
     @MainActor func testTheTypeNoteAndDropdown() throws {
-        for form in [AccountForm(today: today), AccountForm(editing: Account(name: "Fake Savings", kind: .savings), today: today)] {
+        for form in [AccountForm(today: today, dates: .init()), AccountForm(editing: Account(name: "Fake Savings", kind: .savings), today: today, dates: .init())] {
             var chosen = form
             let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 440, height: 420), styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
@@ -147,8 +147,8 @@ final class AccountFormTests: XCTestCase {
         var ledger = Ledger()
         let loan = try added(.loan, "900", to: &ledger)
         let checking = try added(.checking, "900", to: &ledger, name: "Fake Checking")
-        XCTAssertNil(AccountForm(updatingBalanceOf: checking, today: today))
-        var form = try XCTUnwrap(AccountForm(updatingBalanceOf: loan, today: today))
+        XCTAssertNil(AccountForm(updatingBalanceOf: checking, today: today, dates: .init()))
+        var form = try XCTUnwrap(AccountForm(updatingBalanceOf: loan, today: today, dates: .init()))
         XCTAssertThrowsError(try apply(form, to: &ledger), "A blank balance isn't zero")
         form.amount = "850"
         let step = try XCTUnwrap(try apply(form, to: &ledger))

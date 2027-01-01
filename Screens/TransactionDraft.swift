@@ -77,6 +77,9 @@ struct TransactionDraft: Equatable, Redacted {
 
     /// Nil for a new transaction.
     let original: LedgerTransaction?
+    private let dates: DateStyle
+    /// The date the row opened with. Left as it was, it is saved exactly, even if the format hides the century.
+    private let openedOn: CalendarDay
     var date: String
     var account: RecordID<Account>?
     var accountText = ""
@@ -89,18 +92,22 @@ struct TransactionDraft: Equatable, Redacted {
     var amount = Amount()
     var parts: [Part] = []
 
-    init(date: CalendarDay, account: RecordID<Account>?, in ledger: Ledger) {
+    init(date: CalendarDay, account: RecordID<Account>?, in ledger: Ledger, dates: DateStyle) {
+        self.dates = dates
         original = nil
-        self.date = date.text
+        openedOn = date
+        self.date = dates.text(date)
         self.account = account
         accountText = account.flatMap { ledger.accounts[$0]?.name } ?? ""
     }
 
     /// Nil for the rare kind a single row can't show, such as a transfer between three accounts.
-    init?(_ transaction: LedgerTransaction, from account: RecordID<Account>, in ledger: Ledger) {
+    init?(_ transaction: LedgerTransaction, from account: RecordID<Account>, in ledger: Ledger, dates: DateStyle) {
         guard let own = transaction.lines.first(where: { $0.account == account }) else { return nil }
         original = transaction
-        date = transaction.date.text
+        self.dates = dates
+        openedOn = transaction.date
+        date = dates.text(transaction.date)
         self.account = account
         accountText = ledger.accounts[account]?.name ?? ""
         payee = transaction.payee
@@ -184,9 +191,11 @@ struct TransactionDraft: Equatable, Redacted {
     }
 
     /// The finished transaction. The ledger still checks its own rules when it is added.
-    func transaction(_ columns: AmountColumns, near day: CalendarDay, enteredAt now: Date, in ledger: Ledger) throws(EntryProblem) -> LedgerTransaction {
-        guard let date = CalendarDay(typed: date, near: day) else {
-            throw EntryProblem(message: "That isn't a date. Try 1/31 or 2001-01-31.", place: .date)
+    func transaction(_ columns: AmountColumns, near day: CalendarDay, today: CalendarDay, enteredAt now: Date, in ledger: Ledger) throws(EntryProblem) -> LedgerTransaction {
+        // An old row's two-digit year stays in its own century, and a new row's is near today.
+        let typed = date == dates.text(openedOn) ? openedOn : dates.date(typed: date, near: day, century: original?.date ?? today)
+        guard let date = typed else {
+            throw EntryProblem(message: "That isn't a date. Try one like \(dates.text(day)).", place: .date)
         }
         guard let account else { throw EntryProblem(message: "Choose an account.", place: .account) }
         guard let choice else { throw EntryProblem(message: "Choose a category.", place: .category) }

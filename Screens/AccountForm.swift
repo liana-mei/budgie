@@ -15,6 +15,7 @@ struct AccountForm: Identifiable, Equatable, Redacted {
 
     let id = UUID()
     let purpose: Purpose
+    private let dates: DateStyle
     var name = ""
     var kind = Account.Kind.checking
     var isArchived = false
@@ -22,27 +23,29 @@ struct AccountForm: Identifiable, Equatable, Redacted {
     var date: String
     var problem: String?
 
-    init(today: CalendarDay) {
+    init(today: CalendarDay, dates: DateStyle) {
         purpose = .add
-        date = today.text
+        self.dates = dates
+        date = dates.text(today)
     }
 
-    init(editing account: Account, today: CalendarDay) {
-        self.init(.edit(account.id), account, today)
+    init(editing account: Account, today: CalendarDay, dates: DateStyle) {
+        self.init(.edit(account.id), account, today, dates)
     }
 
     /// Nil for accounts in the budget, where a balance only changes through transactions.
-    init?(updatingBalanceOf account: Account, today: CalendarDay) {
+    init?(updatingBalanceOf account: Account, today: CalendarDay, dates: DateStyle) {
         guard !account.isInBudget, !account.isArchived else { return nil }
-        self.init(.updateBalance(account.id), account, today)
+        self.init(.updateBalance(account.id), account, today, dates)
     }
 
-    private init(_ purpose: Purpose, _ account: Account, _ today: CalendarDay) {
+    private init(_ purpose: Purpose, _ account: Account, _ today: CalendarDay, _ dates: DateStyle) {
         self.purpose = purpose
+        self.dates = dates
         name = account.name
         kind = account.kind
         isArchived = account.isArchived
-        date = today.text
+        date = dates.text(today)
     }
 
     /// What someone owes is typed as a plain number and saved as a negative balance.
@@ -78,7 +81,7 @@ struct AccountForm: Identifiable, Equatable, Redacted {
             let (balance, day) = (try balance(isRequired: true), try day(near: today))
             // The update only counts entries up to its own date, so a later balance would be thrown off.
             if let last = Self.lastKnownBalance(of: id, in: ledger), day < last {
-                throw Problem(message: "This account already has a balance recorded for \(last.text). Use that date or a later one.")
+                throw Problem(message: "This account already has a balance recorded for \(dates.text(last)). Use that date or a later one.")
             }
             let new = try ledger.updateBalance(of: id, to: balance, on: day, enteredAt: now)
             return LedgerStep(name: "Update Balance") { try $0.setDeleted(true, new.id) } redo: { try $0.setDeleted(false, new.id) }
@@ -116,8 +119,8 @@ struct AccountForm: Identifiable, Equatable, Redacted {
     }
 
     private func day(near today: CalendarDay) throws -> CalendarDay {
-        guard let day = CalendarDay(typed: date, near: today) else { throw Problem(message: "That isn't a date. Try 1/31 or 2001-01-31.") }
-        // Typing "12/31" in January means the December just gone, but would be read as the one ahead.
+        guard let day = dates.date(typed: date, near: today) else { throw Problem(message: "That isn't a date. Try one like \(dates.text(today)).") }
+        // Typing just a day and month in January means the December just gone, but would be read as the one ahead.
         guard day <= today else { throw Problem(message: "That date hasn't happened yet. Include the year if you meant an earlier one.") }
         return day
     }
