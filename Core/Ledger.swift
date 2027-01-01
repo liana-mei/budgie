@@ -270,12 +270,16 @@ public struct Ledger: Equatable, Sendable, Redacted {
 
     /// Transactions that count, oldest first. On the same day, ones with no entry time come first, then the
     /// order they were typed in. The ID breaks any tie left, so every device shows the same order.
-    public func activeTransactions(through date: CalendarDay? = nil) -> [LedgerTransaction] {
+    /// With an account, only the ones that touch it.
+    public func activeTransactions(through date: CalendarDay? = nil, for account: RecordID<Account>? = nil) -> [LedgerTransaction] {
         transactions.values
-            .filter { counts($0, through: date) }
-            .sorted {
-                ($0.date, $0.enteredAt ?? .distantPast, $0.id.uuid.uuidString)
-                    < ($1.date, $1.enteredAt ?? .distantPast, $1.id.uuid.uuidString)
+            .filter { entry in counts(entry, through: date) && (account == nil || entry.lines.contains { $0.account == account }) }
+            .sorted { a, b in
+                if a.date != b.date { return a.date < b.date }
+                let (first, second) = (a.enteredAt ?? .distantPast, b.enteredAt ?? .distantPast)
+                if first != second { return first < second }
+                // Writing out an ID is slow, so it happens only for a tie.
+                return a.id.uuid.uuidString < b.id.uuid.uuidString
             }
     }
 

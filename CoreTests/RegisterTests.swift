@@ -48,6 +48,22 @@ final class RegisterTests: XCTestCase {
         XCTAssertEqual(rows.map { $0.balance?.cents }, [744, 747, 749])
     }
 
+    func testOneAccountsTransactionsKeepTheSameOrder() throws {
+        let start = Date(timeIntervalSince1970: 978_307_200)
+        // Same day, with entry times that are missing, the same or different, so every part of the order is used.
+        for (index, seconds) in [nil, nil, 1.0, 1.0, 2.0, nil].enumerated() {
+            let account = index % 2 == 0 ? checking : brokerage
+            try ledger.add(LedgerTransaction(date: day, payee: "Fake Shop", account: account.id, splits: [Split(food.id, Money(cents: 5))],
+                                             enteredAt: seconds.map(start.addingTimeInterval)))
+        }
+        let all = ledger.activeTransactions()
+        func key(_ entry: LedgerTransaction) -> (CalendarDay, Date, String) { (entry.date, entry.enteredAt ?? .distantPast, entry.id.uuid.uuidString) }
+        XCTAssertTrue(zip(all, all.dropFirst()).allSatisfy { key($0) < key($1) })
+        for account in [checking, brokerage] {
+            XCTAssertEqual(ledger.activeTransactions(for: account.id), all.filter { $0.lines.contains { $0.account == account.id } })
+        }
+    }
+
     func testDeletedTransactionsAreLeftOut() throws {
         let shop = ledger.transactions.values.first { $0.payee == "Fake Shop" }!
         try ledger.setDeleted(true, shop.id)
