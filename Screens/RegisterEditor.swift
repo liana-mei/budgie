@@ -79,6 +79,8 @@ final class RegisterEditor: ObservableObject {
     private let report: (String) -> Void
 
     private var start: TransactionDraft?
+    /// What the bank said about the open row.
+    private var imported: BankRow?
     /// Set between a failed undo or redo and the step back that makes it available again.
     private var isSteppingBack = false
     private var boxes: [EntryPlace: @MainActor (String) -> Bool] = [:]
@@ -128,6 +130,8 @@ final class RegisterEditor: ObservableObject {
             return report("This transfer involves more than two accounts, so it can't be edited here.")
         }
         selected = id
+        // The final version comes first. A transfer can have a row from each bank.
+        imported = ledger.source(of: id.transaction)?.records.first { $0.row.account == id.account }?.row
         open(draft, as: .row(id), at: place)
     }
 
@@ -148,6 +152,7 @@ final class RegisterEditor: ObservableObject {
         target = nil
         draft = nil
         start = nil
+        imported = nil
         problem = nil
         newCategory = nil
         suggest([])
@@ -404,6 +409,20 @@ final class RegisterEditor: ObservableObject {
             case .inflow: return line.amount.inflow
             case .signed: return line.amount.signed
             }
+        }
+    }
+
+    /// What was imported, to show under a box whose saved value is different.
+    func importedText(at place: EntryPlace) -> String? {
+        guard let imported, let saved = start?.original else { return nil }
+        let isSameAmount = saved.lines.contains { $0.account == imported.account && $0.amount == imported.amount }
+        switch place {
+        case .date: return imported.date == saved.date ? nil : dates().text(imported.date)
+        case .payee: return imported.payee == saved.payee || imported.payee.isEmpty ? nil : imported.payee
+        case .signed: return isSameAmount ? nil : imported.amount.dollars
+        case .outflow: return isSameAmount || imported.amount >= .zero ? nil : imported.amount.size
+        case .inflow: return isSameAmount || imported.amount < .zero ? nil : imported.amount.size
+        default: return nil
         }
     }
 

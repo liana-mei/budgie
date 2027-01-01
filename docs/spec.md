@@ -285,7 +285,7 @@ CSV and Plaid feed the same pipeline, so adding Plaid later doesn't change the l
 How importing a CSV file works:
 
 - You choose a file, and a window shows how each row will be read and what will happen to it. The columns are guessed and can be corrected. The layout is saved for that account. Amounts can be in one column or two, and money in and out can be swapped for banks that show spending as a plus.
-- Rows with no clear date or amount are listed as left out, never skipped quietly. There is a warning if new transactions are from before the account's opening balance, because the balance will change.
+- Rows with no clear date or amount are listed as left out, never skipped quietly. The window also says when there is nothing new to import. There is a warning if new transactions are from before the account's opening balance, because the balance will change.
 - Imported transactions count at once, in a built-in "Uncategorized" category.
 - **Duplicates** are found by account, date, payee, amount and whether it is pending. The second of two identical rows in a file counts as number 2, so both survive, and both are recognised in the next file. A transaction you edited or deleted isn't imported again.
 - **Pending transactions** work like scheduled ones. They show as upcoming, at the top of the register, and count toward no balance. The final version takes a pending one's place by itself only if the account and amount are the same, the payee is the same or one name is the start of the other, and it is dated up to a week later. Between look-alikes, the closest names are paired first, then ones on the same day, then the oldest with the oldest. Your own changes to it stay. One that changed too much, such as by a tip, can be matched to its final version by hand.
@@ -294,6 +294,7 @@ How importing a CSV file works:
 - **Matched** transactions say so while they wait for review. They can be separated at any time, which brings back both. The Source panel shows each bank's row.
 - A whole import is one step to undo, until you quit. After that it can be imported again.
 - After an import the account opens, and the new rows slide in and stay marked for a moment. With the Mac's Reduce Motion setting on, they are only marked.
+- Editing an imported transaction shows what the bank said under each box whose saved value is different. This also covers one you typed that was matched.
 - Payees are cleaned as they are imported: card reader and bank prefixes, store numbers and dates are removed, and text all in one case is capitalized. If you renamed earlier transactions with the same cleaned text, the name on the one with the latest date is used instead. Text that only names a kind of payment, such as a check or ATM withdrawal, never passes a name on, and checks keep their number. "Clean Up Imported Payees" in the File menu does the same for earlier imports you haven't renamed, as one step to undo.
 - A Source column says Imported, or Manual for a transaction you typed. Clicking it opens a panel on the right with the file name, when it was imported, and every column of the bank's row as it was written. If a pending transaction has settled, both rows are shown. While the panel is open it follows the selected row.
 

@@ -73,6 +73,7 @@ final class LedgerModelImportTests: XCTestCase {
         try choose(2, model)
         XCTAssertEqual(model.importForm?.account, try account("Fake Card", model))
         XCTAssertEqual(model.importForm?.summary, "6 already imported")
+        XCTAssertEqual(model.importForm?.warnings, ["No new transactions to import!"])
         model.saveImport()
         XCTAssertNotNil(model.importForm, "There is nothing to import")
     }
@@ -281,6 +282,31 @@ final class LedgerModelImportTests: XCTestCase {
         undo.redo()
         undo.redo()
         XCTAssertTrue(model.ledger == after)
+    }
+
+    func testEditingShowsWhatWasImportedWhereItDiffers() throws {
+        let model = open(), editor = model.editor
+        try importing([0, 2], model)
+        func shown(_ payee: String) throws -> [EntryPlace: String] {
+            let row = try XCTUnwrap(waiting(model).first { $0.payee == payee })
+            editor.beginEditing(row.id)
+            defer { editor.cancel() }
+            let places: [EntryPlace] = [.date, .account, .payee, .category, .memo, .outflow, .inflow]
+            return Dictionary(uniqueKeysWithValues: places.compactMap { place in editor.importedText(at: place).map { (place, $0) } })
+        }
+        XCTAssertEqual(try shown("Fake Cup"), [.payee: "SQ *Fake Cup 0423"])
+        XCTAssertEqual(try shown("Fake Cinema"), [:], "Nothing was changed")
+        let pay = try shown("Fake Employer")
+        XCTAssertEqual(pay, [.date: DateStyle().text(CalendarDay("2001-12-14")!), .payee: "FAKE EMPLOYER PAYROLL"], "One already entered keeps its own date")
+
+        let row = try XCTUnwrap(waiting(model).first { $0.payee == "Fake Cinema" })
+        editor.beginEditing(row.id)
+        editor.type("20.00", at: .outflow)
+        XCTAssertNil(editor.importedText(at: .outflow), "Compared with what is saved")
+        step { editor.commit() }
+        XCTAssertEqual(try shown("Fake Cinema"), [.outflow: "$18.50"])
+        editor.beginNew()
+        XCTAssertNil(editor.importedText(at: .payee))
     }
 
     func testAPaymentAndATipFromTheFakeFiles() throws {

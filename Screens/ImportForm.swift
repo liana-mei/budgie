@@ -77,6 +77,7 @@ struct ImportForm: Identifiable, Redacted {
     var warnings: [String] {
         var all: [String] = []
         if let problem { all.append(problem) }
+        if plan?.isEmpty == true { all.append("No new transactions to import!") }
         if let count = plan?.count(.unreadable), count > 0 {
             all.append(count == 1 ? "1 row has no clear date or amount, so it will be left out." : "\(count) rows have no clear date or amount, so they will be left out.")
         }

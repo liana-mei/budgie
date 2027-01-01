@@ -21,16 +21,10 @@ struct EntryRow: View {
                     .offset(x: scrolled.x)
             }
             HStack(spacing: RegisterColumnWidths.gap) {
-                field(.date, widths[.date])
-                ForEach(Self.words.filter { widths.shows($0.column) }, id: \.column) { field($0.place, widths[$0.column]) }
-                if columns == .signed {
-                    field(.signed, widths[.signed], isTrailing: true)
-                } else {
-                    field(.outflow, widths[.outflow], isTrailing: true)
-                    field(.inflow, widths[.inflow], isTrailing: true)
-                }
+                ForEach(places, id: \.column) { field($0.place, widths[$0.column], isTrailing: $0.column.isMoney) }
                 if widths.shows(.balance) { Spacer().frame(width: widths[.balance]) }
             }
+            if places.contains(where: { editor.importedText(at: $0.place) != nil }) { importedValues }
             if !hidden.isEmpty { hiddenBoxes }
             if editor.draft?.needsTransferCategory(in: ledger) == true {
                 line("Category") { field(.transferCategory, categoryWidth) }
@@ -46,6 +40,29 @@ struct EntryRow: View {
 
     private static let words: [(column: RegisterColumn, place: EntryPlace)] = [(.account, .account), (.payee, .payee), (.category, .category), (.memo, .memo)]
 
+    /// The boxes of the first line, in order.
+    private var places: [(column: RegisterColumn, place: EntryPlace)] {
+        [(.date, .date)] + Self.words.filter { widths.shows($0.column) } + (columns == .signed ? [(.signed, .signed)] : [(.outflow, .outflow), (.inflow, .inflow)])
+    }
+
+    /// Under the boxes, only where the saved value is different.
+    private var importedValues: some View {
+        HStack(spacing: RegisterColumnWidths.gap) {
+            ForEach(places, id: \.column) { box in
+                imported(editor.importedText(at: box.place) ?? "", widths[box.column], isTrailing: box.column.isMoney)
+            }
+        }
+    }
+
+    private func imported(_ text: String, _ width: CGFloat, isTrailing: Bool = false) -> some View {
+        Text(text).font(theme.ledger).foregroundStyle(theme.quiet).lineLimit(1)
+            .help(text.isEmpty ? "" : "Imported: \(text)")
+            .accessibilityLabel("Imported: \(text)")
+            .accessibilityHidden(text.isEmpty)
+            .padding(.horizontal, 4)
+            .frame(width: width, alignment: isTrailing ? .trailing : .leading)
+    }
+
     /// A hidden column's box still has to be filled in, so it goes on a line of its own. An empty memo doesn't.
     private var hidden: [(column: RegisterColumn, place: EntryPlace)] {
         Self.words.filter { !widths.shows($0.column) && ($0.column != .account || editor.showsAccount) && ($0.column != .memo || !editor.skipsMemo) }
@@ -59,6 +76,7 @@ struct EntryRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(box.column.title).font(theme.ledger).foregroundStyle(theme.quiet)
                     field(box.place, min(share, 320))
+                    if let text = editor.importedText(at: box.place) { imported(text, min(share, 320)) }
                 }
             }
         }
