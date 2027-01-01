@@ -33,6 +33,12 @@ struct NewCategoryPanel: View {
 
 /// The right-hand panel for a category that exists. Everything is saved as you change it.
 struct EditCategoryPanel: View {
+    private static let archiveHelp = """
+        It can't be used for new transactions, and everything inside it is archived too.
+
+        Old transactions keep it. You can unarchive it at any time.
+        """
+
     @ObservedObject var editor: CategoryEditor
     let category: BudgetCategory
     let ledger: Ledger
@@ -42,19 +48,25 @@ struct EditCategoryPanel: View {
         PanelFrame(title: category.isArchived ? "Archived Category" : "Edit Category", problem: editor.problem) {
             NameBox(text: editor.name, ledgerUndo: ledgerUndo, focusRequest: editor.nameRequest, type: editor.type,
                     submit: { editor.saveName() }, cancel: editor.cancelTyping)
+            PanelLine(title: "Type") { Text(CategoryForm.typeName(category)) }
             if !category.isArchived {
                 PlacePicker(places: CategoryForm.places(isIncome: category.kind == .income, for: category.id, in: ledger),
                             parent: Binding { category.parent } set: { editor.setParent($0) })
             }
             ColorPicks(color: Binding { category.color } set: { editor.setColor($0) }, isInside: category.parent != nil)
-            HStack {
-                if category.isArchived {
-                    TextButton("Bring Back") { editor.bringBack(category.id) }
-                } else {
+            if category.isArchived {
+                HStack {
+                    TextButton("Unarchive") { editor.unarchive(category.id) }
+                    HoverNote(text: "It can be used for new transactions again. Its parent categories and everything inside it are unarchived too.", isWarning: false)
+                }
+            } else {
+                HStack {
                     TextButton("Move Up") { editor.move(category.id, by: -1) }.disabled(!editor.canMove(category.id, by: -1))
                     TextButton("Move Down") { editor.move(category.id, by: 1) }.disabled(!editor.canMove(category.id, by: 1))
-                    Spacer()
+                }
+                HStack {
                     TextButton("Archive") { editor.archive(category.id) }
+                    HoverNote(text: Self.archiveHelp, isWarning: false)
                 }
             }
         }
@@ -141,8 +153,8 @@ private struct PlacePicker: View {
     @Binding var parent: RecordID<BudgetCategory>?
 
     var body: some View {
-        PanelLine(title: "Inside") {
-            ThemedPicker(name: "Inside", groups: [.init(options: [("Nothing", Place.top)] + places.map { ($0.path, .inside($0.id)) })],
+        PanelLine(title: "Parent Category") {
+            ThemedPicker(name: "Parent Category", groups: [.init(options: [("None", Place.top)] + places.map { ($0.path, .inside($0.id)) })],
                          selection: Binding { parent.map(Place.inside) ?? .top } set: {
                 if case .inside(let id) = $0 { parent = id } else { parent = nil }
             })
@@ -154,18 +166,22 @@ private struct PlacePicker: View {
 private struct ColorPicks: View {
     @Environment(\.theme) private var theme
     @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
+    @AppStorage(CategoryPalette.settingName) private var palette = CategoryPalette()
     @Binding var color: CategoryColor?
     let isInside: Bool
 
-    private static let columns = Array(repeating: GridItem(.fixed(28), spacing: 12), count: 6)
+    private static let columns = [GridItem(.adaptive(minimum: 28, maximum: 28), spacing: 12)]
+
+    /// A color that has left the list still shows while the category has it.
+    private var choices: [CategoryColor] { palette.choices + (color.map { palette.choices.contains($0) ? [] : [$0] } ?? []) }
 
     var body: some View {
         PanelLine(title: look == .badges ? "Badge color" : "Dot color") {
             LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 12) {
-                ForEach(CategoryColor.allCases, id: \.self) { swatch($0) }
+                ForEach(choices, id: \.self) { swatch($0) }
             }
             Button { color = nil } label: {
-                Label(isInside ? "Same as what it's inside" : "No color", systemImage: color == nil ? "checkmark.circle" : "circle")
+                Label(isInside ? "Inherit parent color" : "No color", systemImage: color == nil ? "checkmark.circle" : "circle")
                     .foregroundStyle(color == nil ? theme.accent : theme.quiet)
             }
             .buttonStyle(.plain)
@@ -176,12 +192,14 @@ private struct ColorPicks: View {
     private func swatch(_ choice: CategoryColor) -> some View {
         Button { color = choice } label: {
             Circle().fill(theme.category(choice)).frame(width: 20, height: 20)
+                .overlay { if choice.hex != nil { Circle().strokeBorder(theme.line) } }
                 .padding(4)
                 .overlay { if color == choice { Circle().strokeBorder(theme.accent) } }
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(choice.rawValue.capitalized)
+        .help(choice.hex == nil ? choice.rawValue.capitalized : choice.rawValue)
+        .accessibilityLabel(choice.hex == nil ? choice.rawValue.capitalized : choice.rawValue)
         .accessibilityAddTraits(color == choice ? .isSelected : [])
     }
 }

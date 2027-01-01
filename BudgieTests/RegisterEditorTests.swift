@@ -400,10 +400,13 @@ final class RegisterEditorTests: XCTestCase {
         XCTAssertEqual(snacks.parent, desk.food.id)
         XCTAssertEqual(snacks.color, .gold)
         XCTAssertEqual(desk.editor.text(at: .category), "Fake Snacks")
+        XCTAssertEqual(desk.editor.draft?.category(at: .category), snacks.id)
+        XCTAssertNil(desk.editor.draft?.category(at: .memo))
         // A second one with that name elsewhere, so the box has to say which.
         desk.tab("")
         desk.editor.focused(.category)
         desk.editor.type("zzz", at: .category)
+        XCTAssertNil(desk.editor.draft?.category(at: .category), "Half typed")
         desk.tab()
         desk.editor.newCategory?.form.name = "Fake Snacks"
         desk.editor.newCategory?.form.parent = desk.home.id

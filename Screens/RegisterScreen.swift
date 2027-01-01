@@ -179,9 +179,14 @@ struct RegisterScreen: View {
         HStack(spacing: 6) {
             switch look {
             case .badges:
-                if !row.transfer.isEmpty { plain(row.transfer) }
+                if row.categories.isEmpty {
+                    plain(row.transfer)
+                } else if !row.transfer.isEmpty {
+                    // There's no room for both names. Pointing at it shows the account.
+                    Image(systemName: "arrow.left.arrow.right").font(theme.ledger).foregroundStyle(theme.quiet).accessibilityLabel(row.transfer)
+                }
                 // More than two would leave no room for the names.
-                ForEach(row.categories.prefix(2)) { CategoryMark(look: look, name: $0.name, color: $0.color).layoutPriority(1) }
+                ForEach(row.categories.prefix(2)) { CategoryMark(look: look, name: $0.name, color: $0.color) }
                 if row.categories.count > 2 { plain("+\(row.categories.count - 2)").fixedSize() }
             case .dots:
                 if showsDots { CategoryDots(colors: row.colors) }

@@ -78,7 +78,10 @@ struct Theme: Sendable {
     /// For a balance, where only owing money stands out.
     func balance(_ isNegative: Bool) -> Color { isNegative ? moneyOut : text }
 
-    func category(_ name: CategoryColor) -> Color { color(categoryShades[name] ?? quietShade) }
+    /// Your own colors look the same in light and dark mode.
+    func category(_ name: CategoryColor) -> Color {
+        color(name.hex.map { Shade(light: $0, dark: $0) } ?? categoryShades[name] ?? quietShade)
+    }
 
     /// Behind a category's name. Pale enough to read the name on it, and grey without a color.
     func badge(_ name: CategoryColor?) -> Color { name.map { category($0).opacity(badgeStrength) } ?? banner }

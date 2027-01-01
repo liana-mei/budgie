@@ -136,7 +136,7 @@ final class CategoryEditor: ObservableObject {
         archiving = nil
     }
 
-    func bringBack(_ id: ID) {
+    func unarchive(_ id: ID) {
         if saveName() { setArchived(false, id) }
     }
 
@@ -144,7 +144,7 @@ final class CategoryEditor: ObservableObject {
     func count(inside id: ID) -> Int { ledger().descendants(of: id).filter { !$0.isArchived }.count }
 
     private func setArchived(_ archived: Bool, _ id: ID) {
-        change(archived ? "Archive Category" : "Bring Back Category") { try $0.setArchived(archived, id) }
+        change(archived ? "Archive Category" : "Unarchive Category") { try $0.setArchived(archived, id) }
     }
 
     /// Saves, then remembers how the categories it touched were before.
@@ -341,6 +341,20 @@ struct CategoryRows {
                   ("Archived", places.filter(\.category.isArchived))].filter { !$0.1.isEmpty }
     }
 
+    enum Line: Identifiable {
+        enum ID: Hashable { case heading(String), category(RecordID<BudgetCategory>) }
+
+        case heading(String), category(CategoryPlace)
+
+        var id: ID {
+            switch self {
+            case .heading(let title): .heading(title)
+            case .category(let place): .category(place.id)
+            }
+        }
+    }
+
+    var lines: [Line] { groups.flatMap { [.heading($0.title)] + $0.places.map(Line.category) } }
     var order: [CategoryPlace] { groups.flatMap(\.places) }
 
     /// The category in use at this distance from the top of the list, and how far down its row that is.

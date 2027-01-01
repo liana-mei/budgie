@@ -24,12 +24,13 @@ struct CategoryMark: View {
     let color: CategoryColor?
     /// For archived ones. Their badges are grey, because quiet text is hard to read on a color.
     var isQuiet = false
+    var height: CGFloat = 20
 
     var body: some View {
         switch look {
         case .badges:
             text.padding(.horizontal, 7)
-                .frame(height: 20)
+                .frame(height: height)
                 .background { RoundedRectangle(cornerRadius: 5).fill(theme.badge(isQuiet ? nil : color)) }
         case .dots:
             HStack(spacing: 8) {
@@ -54,7 +55,12 @@ struct CategoryDots: View {
     var body: some View {
         HStack(spacing: 3) {
             // More than a few would push the names out of the column.
-            ForEach(colors.prefix(3), id: \.self) { Circle().fill(theme.category($0)).frame(width: Self.size, height: Self.size) }
+            ForEach(colors.prefix(3), id: \.self) { color in
+                Circle().fill(theme.category(color))
+                    // Your own color could be as pale as the page.
+                    .overlay { if color.hex != nil { Circle().strokeBorder(theme.line) } }
+                    .frame(width: Self.size, height: Self.size)
+            }
         }
         // Keeps the names lined up when one has no color.
         .frame(minWidth: Self.size)

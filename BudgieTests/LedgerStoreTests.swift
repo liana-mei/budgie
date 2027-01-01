@@ -81,6 +81,7 @@ final class LedgerStoreTests: XCTestCase {
             let all = ledger.categoryTree().filter { $0.category.kind != .income }.map(\.id)
             for (inner, outer) in zip(all.dropFirst(), all) { try ledger.move(inner, under: outer) }
             try ledger.setColor(.plum, all[1])
+            try ledger.setColor(CategoryColor(hex: "#2E86C9"), all[3])
             try ledger.setArchived(true, all[2])
             saved = ledger
         }
@@ -232,7 +233,7 @@ final class LedgerStoreTests: XCTestCase {
             "UPDATE transactions SET lines = replace(lines, '\"cents\":', '\"cents\":1')", "UPDATE transactions SET lines = '[]'",
             "UPDATE transactions SET date = '2001-02-30'", "UPDATE accounts SET kind = 'fake'", "DELETE FROM accounts",
             "DELETE FROM categories", "UPDATE accounts SET isArchived = 2", "UPDATE categories SET parent = id", "UPDATE categories SET parent = 'fake'",
-            "UPDATE categories SET color = 'fake'", "DROP TABLE accounts", "PRAGMA application_id = 5",
+            "UPDATE categories SET color = 'fake'", "UPDATE categories SET color = '#2e86c9'", "DROP TABLE accounts", "PRAGMA application_id = 5",
         ]
         for sql in changes {
             try good.write(to: file)

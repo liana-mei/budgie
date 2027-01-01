@@ -4,6 +4,7 @@ import SwiftUI
 /// The row being typed, in the same columns as the finished ones, with any extra lines below it.
 struct EntryRow: View {
     @Environment(\.theme) private var theme
+    @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     @ObservedObject var editor: RegisterEditor
     @ObservedObject var scrolled: SidewaysScroll
     /// The width on screen, which can be less than the row's.
@@ -99,19 +100,38 @@ struct EntryRow: View {
     }
 
     private func field(_ place: EntryPlace, _ width: CGFloat, isTrailing: Bool = false) -> some View {
-        let isFocused = editor.focus.place == place
-        return EntryField(name: place.name, text: editor.text(at: place), isTrailing: isTrailing,
-                          ledgerUndo: editor.undoFromBoxes,
-                          focusRequest: isFocused ? editor.focus.request : nil,
-                          onReady: { editor.ready(place, $0) }) {
-            editor.type($0, at: place)
-        } onFocus: {
-            editor.focused(place)
-        } onCommand: {
-            editor.command($0, at: place)
+        let isFocused = editor.focus.place == place, category = editor.draft?.category(at: place)
+        let color = category.flatMap { id in ledger.categoryTree().first { $0.id == id }?.color }
+        return HStack(spacing: 6) {
+            if look == .dots, let color { CategoryDots(colors: [color]) }
+            EntryField(name: place.name, text: editor.text(at: place), isTrailing: isTrailing,
+                       ledgerUndo: editor.undoFromBoxes,
+                       focusRequest: isFocused ? editor.focus.request : nil,
+                       onReady: { editor.ready(place, $0) }) {
+                editor.type($0, at: place)
+            } onFocus: {
+                editor.focused(place)
+            } onCommand: {
+                editor.command($0, at: place)
+            }
         }
         .padding(.horizontal, 4)
         .frame(width: width, height: 22)
+        .background {
+            // While the cursor is here the whole box is the badge, so the text can still be changed.
+            if look == .badges, category != nil, isFocused { RoundedRectangle(cornerRadius: 4).fill(theme.badge(color)).padding(2) }
+        }
+        .overlay {
+            // Covers the plain text, and lets clicks through to it.
+            if look == .badges, category != nil, !isFocused {
+                CategoryMark(look: look, name: editor.text(at: place), color: color, height: 18)
+                    .padding(.horizontal, 2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .background(theme.page)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .background(theme.page)
         .border(isFocused ? theme.accent : theme.line)
         .anchorPreference(key: FocusedBox.self, value: .bounds) { isFocused ? $0 : nil }

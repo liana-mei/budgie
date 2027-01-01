@@ -49,7 +49,9 @@ private struct DisplaySettings: View {
     @AppStorage(AmountColumns.settingName) private var columns = AmountColumns.outAndIn
     @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     @AppStorage(DateStyle.settingName) private var dates = DateStyle()
+    @AppStorage(CategoryPalette.settingName) private var palette = CategoryPalette()
     @StateObject private var typing = DateStyleTyping()
+    @StateObject private var typingColors = CategoryPaletteTyping()
     let model: FakeLedgerModel
 
     var body: some View {
@@ -61,6 +63,7 @@ private struct DisplaySettings: View {
                 LabeledContent("Categories") {
                     ThemedPicker(name: "Categories", groups: [.init(options: CategoryLook.allCases.map { ($0.name, $0) })], selection: $look)
                 }
+                CategoryPaletteRow(typing: typingColors, palette: $palette)
                 DateStyleRow(typing: typing, dates: $dates, today: .today())
             }
         }
@@ -81,7 +84,7 @@ private struct SavesSettings: View {
                 LabeledContent("Save an encrypted copy") {
                     TextButton("Export…") { model.chooseWhereToExport() }
                 }
-                LabeledContent("Bring back an encrypted copy") {
+                LabeledContent("Restore an encrypted copy") {
                     TextButton("Restore from Export…") { model.chooseExportToRestore() }
                 }
             } header: {

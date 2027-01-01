@@ -53,9 +53,12 @@ struct CategoriesScreen: View {
             GeometryReader { space in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(rows.groups, id: \.title) { group in
-                            heading(group.title)
-                            ForEach(group.places) { CategoryRow(editor: editor, place: $0, look: look) }
+                        // One list, not one for each heading. A row that moved to another list would keep its old look.
+                        ForEach(rows.lines) { line in
+                            switch line {
+                            case .heading(let title): heading(title)
+                            case .category(let place): CategoryRow(editor: editor, place: place, look: look)
+                            }
                         }
                     }
                     .animation(movement, value: rows.order.map(\.id))
@@ -67,12 +70,12 @@ struct CategoriesScreen: View {
                 .overlay(alignment: .topLeading) { lifted(places) }
                 .clipped()
             }
-            .onChange(of: editor.selected) { if let id = editor.selected { scroll.scrollTo(id) } }
+            .onChange(of: editor.selected) { if let id = editor.selected { scroll.scrollTo(CategoryRows.Line.ID.category(id)) } }
             .onChange(of: editor.spot) {
                 // Brings the rows on either side into view, so a drag can go past the edge.
                 let order = rows.order.map(\.id)
                 guard let id = editor.spot?.target, let index = order.firstIndex(of: id) else { return }
-                for near in [index - 1, index + 1] where order.indices.contains(near) { scroll.scrollTo(order[near]) }
+                for near in [index - 1, index + 1] where order.indices.contains(near) { scroll.scrollTo(CategoryRows.Line.ID.category(order[near])) }
             }
         }
         .background { ListKeys(focusRequest: editor.listRequest, onCommand: editor.listCommand) }
@@ -196,8 +199,14 @@ private struct CategoryRow: View {
     private var isArchived: Bool { place.category.isArchived }
 
     var body: some View {
-        CategoryRowContent(place: place, look: look, isDragged: editor.dragged == id)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 0) {
+            CategoryRowContent(place: place, look: look, isDragged: editor.dragged == id)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            // The ones in use have it as their heading.
+            if isArchived {
+                Text(CategoryForm.typeName(place.category)).font(theme.body).foregroundStyle(theme.quiet).padding(.trailing)
+            }
+        }
         .background(editor.selected == id ? theme.selection : theme.page)
         .overlay { if editor.spot == .inside(id) { Rectangle().strokeBorder(theme.accent) } }
         .overlay(alignment: .top) { if editor.spot == .before(id) { line } }
@@ -206,7 +215,7 @@ private struct CategoryRow: View {
         .onTapGesture { editor.select(id) }
         .contextMenu {
             if isArchived {
-                Button("Bring Back") { editor.bringBack(id) }
+                Button("Unarchive") { editor.unarchive(id) }
             } else {
                 Button("Move Up") { editor.move(id, by: -1) }.disabled(!editor.canMove(id, by: -1))
                 Button("Move Down") { editor.move(id, by: 1) }.disabled(!editor.canMove(id, by: 1))
@@ -215,7 +224,7 @@ private struct CategoryRow: View {
         }
         .opacity(editor.dragged == id ? 0.35 : 1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(place.path)
+        .accessibilityLabel(isArchived ? "\(place.path), \(CategoryForm.typeName(place.category))" : place.path)
         .accessibilityAddTraits(editor.selected == id ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { editor.select(id) }
     }

@@ -120,7 +120,7 @@ enum Schema {
         for row in try database.rows("SELECT id, name, isIncome, isArchived, parent, position, color FROM categories") {
             guard let id = row[0].uuid, let name = row[1].text, let isIncome = row[2].flag,
                   let isArchived = row[3].flag, let position = row[5].integer else { throw .damaged }
-            let parent = row[4].uuid, color = row[6].text.flatMap(CategoryColor.init)
+            let parent = row[4].uuid, color = row[6].text.flatMap(CategoryColor.init(rawValue:))
             guard parent != nil || row[4] == .null, color != nil || row[6] == .null else { throw .damaged }
             categories.append(BudgetCategory(id: .init(id), name: name, isIncome: isIncome, isArchived: isArchived,
                                              parent: parent.map { .init($0) }, position: position, color: color))

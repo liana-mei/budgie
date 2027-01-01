@@ -57,7 +57,7 @@ final class CategoryEditorTests: XCTestCase {
         did { editor.setParent(desk.home.id) }
         did { editor.move(desk.home.id, by: -1) }
         did { editor.archive(desk.home.id); editor.confirmArchive() }
-        did { editor.bringBack(desk.groceries.id) }
+        did { editor.unarchive(desk.groceries.id) }
         for state in states.dropLast().reversed() {
             desk.undo.undo()
             XCTAssertTrue(desk.ledger == state)
@@ -243,7 +243,7 @@ final class CategoryEditorTests: XCTestCase {
         let entry = try LedgerTransaction(date: CalendarDay("2001-01-15")!, payee: "Fake Shop", account: cash.id, splits: [Split(desk.home.id, Money(cents: 5))])
         try desk.ledger.add(entry)
         try desk.ledger.setArchived(true, desk.food.id)
-        desk.step { editor.bringBack(desk.food.id) }
+        desk.step { editor.unarchive(desk.food.id) }
         editor.new = CategoryForm(name: "Fake Snacks", parent: desk.food.id)
         editor.addNew()
         let snacks = try XCTUnwrap(editor.selected)
@@ -267,7 +267,7 @@ final class CategoryEditorTests: XCTestCase {
     func testAFailedSaveCanBeUndoneLater() throws {
         let desk = try Desk(), editor = desk.editor
         try desk.ledger.setArchived(true, desk.food.id)
-        desk.step { editor.bringBack(desk.food.id) }
+        desk.step { editor.unarchive(desk.food.id) }
         editor.new = CategoryForm(name: "Fake Snacks", parent: desk.food.id)
         editor.addNew()
         let snacks = try XCTUnwrap(editor.selected), end = desk.ledger
@@ -306,6 +306,32 @@ final class CategoryEditorTests: XCTestCase {
         editor.new?.isIncome = true
         XCTAssertNil(editor.new?.parent)
         XCTAssertEqual(CategoryForm.places(isIncome: false, for: desk.food.id, in: desk.ledger).map(\.path), ["Fake Fun", "Fake Home"])
+    }
+
+    func testYourOwnColors() throws {
+        let palette = try CategoryPalette(typed: " #2e86c9, abc,,#2E86C9\n000000 , ")
+        XCTAssertEqual(palette.colors.map(\.rawValue), ["#2E86C9", "#AABBCC", "#000000"])
+        XCTAssertEqual(palette.choices, palette.colors)
+        XCTAssertEqual(CategoryPalette(rawValue: palette.rawValue), palette)
+        XCTAssertEqual(try CategoryPalette(typed: " , ").choices, CategoryColor.standard)
+        XCTAssertEqual(CategoryPalette().rawValue, "")
+        for bad in ["#12345", "#GGGGGG", "+12345", "sky", "#2E86C9 #000000", "##000000"] {
+            XCTAssertThrowsError(try CategoryPalette(typed: "#000000, " + bad), bad)
+        }
+        let many = (0..<500).map { String(format: "#%06X", $0) }.joined(separator: ",")
+        XCTAssertEqual(try CategoryPalette(typed: many).colors.count, 500)
+
+        let typing = CategoryPaletteTyping()
+        typing.begin(palette)
+        XCTAssertEqual(typing.text, "#2E86C9, #AABBCC, #000000")
+        typing.type("nope")
+        XCTAssertNil(typing.save())
+        XCTAssertNotNil(typing.problem)
+        XCTAssertEqual(typing.text, "nope", "Stays open to fix")
+        typing.type("#fff")
+        XCTAssertNil(typing.problem)
+        XCTAssertEqual(typing.save()?.rawValue, "#FFFFFF")
+        XCTAssertNil(typing.text)
     }
 
     func testKeys() throws {

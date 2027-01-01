@@ -76,14 +76,14 @@ final class ScreensTests: XCTestCase {
                 return sum | UInt32(a * theme.badgeStrength + b * (1 - theme.badgeStrength)) << UInt32(shift)
             }
         }
-        for shade in theme.categoryShades.values {
+        for shade in theme.categoryShades.values + [0x000000, 0xFFFFFF].map({ Theme.Shade(light: $0, dark: $0) }) {
             for page in [theme.pageShade, theme.selectionShade] {
                 XCTAssertGreaterThan(contrast(theme.textShade.light, mix(shade.light, page.light)), 4.5)
                 XCTAssertGreaterThan(contrast(theme.textShade.dark, mix(shade.dark, page.dark)), 4.5)
             }
         }
         // A dot isn't text, so 3 is enough.
-        XCTAssertEqual(Set(theme.categoryShades.keys), Set(CategoryColor.allCases))
+        XCTAssertEqual(Set(theme.categoryShades.keys), Set(CategoryColor.standard))
         for shade in theme.categoryShades.values {
             for page in [theme.pageShade, theme.selectionShade] {
                 XCTAssertGreaterThan(contrast(shade.light, page.light), 3)

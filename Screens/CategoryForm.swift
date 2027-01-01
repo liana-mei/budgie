@@ -41,4 +41,6 @@ struct CategoryForm: Equatable, Redacted {
         let left = Set(id.map { [$0] + ledger.descendants(of: $0).map(\.id) } ?? [])
         return ledger.categoryTree().filter { ($0.category.kind == .income) == isIncome && !$0.category.isArchived && !left.contains($0.id) }
     }
+
+    static func typeName(_ category: BudgetCategory) -> String { category.kind == .income ? "Income" : "Spending" }
 }

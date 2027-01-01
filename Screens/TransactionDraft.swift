@@ -152,6 +152,16 @@ struct TransactionDraft: Equatable, Redacted {
         return from.isInBudget != to.isInBudget
     }
 
+    /// The category chosen in a box. Nil while it is only half typed.
+    func category(at place: EntryPlace) -> RecordID<BudgetCategory>? {
+        switch place {
+        case .category: if case .category(let id) = choice { id } else { nil }
+        case .transferCategory: transferCategory
+        case .part(let id, .category): parts.first { $0.id == id }?.category
+        default: nil
+        }
+    }
+
     /// The boxes in the order Tab visits them.
     func places(_ columns: AmountColumns, showsAccount: Bool, in ledger: Ledger) -> [EntryPlace] {
         var places: [EntryPlace] = [.date]

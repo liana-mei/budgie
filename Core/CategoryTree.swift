@@ -1,6 +1,36 @@
-/// The colors a category can have. The names are saved, so never change them. Screens/Theme.swift says how each one looks.
-public enum CategoryColor: String, CaseIterable, Hashable, Sendable {
-    case sky, cobalt, lagoon, forest, moss, gold, amber, brick, rose, plum, violet, cocoa
+/// A category's color: one of the standard ones by name, or your own as a hex code such as "#2E86C9".
+/// The names are saved, so never change them. Screens/Theme.swift says how each one looks.
+public struct CategoryColor: RawRepresentable, Hashable, Sendable {
+    public let rawValue: String
+    /// Nil for a standard color.
+    public let hex: UInt32?
+
+    public static let sky = Self(name: "sky"), cobalt = Self(name: "cobalt"), lagoon = Self(name: "lagoon"), forest = Self(name: "forest")
+    public static let moss = Self(name: "moss"), gold = Self(name: "gold"), amber = Self(name: "amber"), brick = Self(name: "brick")
+    public static let rose = Self(name: "rose"), plum = Self(name: "plum"), violet = Self(name: "violet"), cocoa = Self(name: "cocoa")
+    public static let standard = [sky, cobalt, lagoon, forest, moss, gold, amber, brick, rose, plum, violet, cocoa]
+
+    private init(name: String) { (rawValue, hex) = (name, nil) }
+
+    /// Only exactly what is saved.
+    public init?(rawValue: String) {
+        if let named = Self.standard.first(where: { $0.rawValue == rawValue }) {
+            self = named
+        } else {
+            guard let color = Self(hex: rawValue), color.rawValue == rawValue else { return nil }
+            self = color
+        }
+    }
+
+    /// Three or six digits, with or without the "#".
+    public init?(hex typed: String) {
+        var digits = typed.uppercased()
+        if digits.hasPrefix("#") { digits.removeFirst() }
+        if digits.count == 3 { digits = digits.map { "\($0)\($0)" }.joined() }
+        // Checked one by one, because UInt32 also accepts a plus sign.
+        guard digits.count == 6, digits.allSatisfy({ $0.isASCII && $0.isHexDigit }), let value = UInt32(digits, radix: 16) else { return nil }
+        (rawValue, hex) = ("#" + digits, value)
+    }
 }
 
 /// A category together with what depends on where it is nested.
