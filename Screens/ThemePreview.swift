@@ -1,15 +1,17 @@
 import BudgieCore
 import SwiftUI
 
-/// A made-up register in the theme's light colors, with its dark ones across the other half.
+/// A made-up register in the theme's light colors, with its dark ones below a slanted line.
 struct ThemePreview: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
         // Takes the space it is given and cuts off the rest, so it never makes the window taller.
         GeometryReader { space in
-            PreviewPage(size: space.size).environment(\.theme, theme.showing(\.light))
-            PreviewPage(size: space.size).environment(\.theme, theme.showing(\.dark)).clipShape(LowerCorner())
+            let rows = PreviewRows(height: space.size.height, theme: theme)
+            PreviewPage(size: space.size, rows: rows.count, selected: 0).environment(\.theme, theme.showing(\.light))
+            PreviewPage(size: space.size, rows: rows.count, selected: rows.count - 1).environment(\.theme, theme.showing(\.dark))
+                .clipShape(LowerPart(right: rows.middle, left: min(rows.middle + space.size.height * 0.2, space.size.height * 0.9)))
         }
         .clipShape(.rect(cornerRadius: 10))
         .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(theme.line) }
@@ -19,13 +21,30 @@ struct ThemePreview: View {
     }
 }
 
-/// Everything below a line from the top right to the bottom left.
-private struct LowerCorner: Shape {
+/// The whole rows that fit, and where half of them end. Both halves then show money in and money out at any size.
+private struct PreviewRows {
+    let count: Int
+    let middle: CGFloat
+
+    @MainActor init(height: CGFloat, theme: Theme) {
+        // About what the banner, title and column names take up.
+        let top = 50 + theme.scaled(62), row = theme.scaled(26) + 1
+        count = max(4, Int((height - top) / row))
+        middle = top + row * CGFloat(count / 2)
+    }
+}
+
+/// Everything below a line between two heights, one on each edge.
+private struct LowerPart: Shape {
+    let right: CGFloat
+    let left: CGFloat
+
     func path(in rect: CGRect) -> Path {
         Path {
-            $0.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+            $0.move(to: CGPoint(x: rect.maxX, y: right))
             $0.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
             $0.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            $0.addLine(to: CGPoint(x: rect.minX, y: left))
             $0.closeSubpath()
         }
     }
@@ -42,6 +61,8 @@ private struct PreviewPage: View {
     @Environment(\.theme) private var theme
     @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     let size: CGSize
+    let rows: Int
+    let selected: Int
 
     private var sidebarWidth: CGFloat { min(theme.scaled(130), (size.width * 0.3).rounded()) }
 
@@ -84,11 +105,12 @@ private struct PreviewPage: View {
             Text("Banner").font(theme.body).foregroundStyle(theme.quiet).frame(maxWidth: .infinity).padding(8).background(theme.banner)
             Text("Checking").font(theme.title).foregroundStyle(theme.text).padding(14)
             row { Text("Category") } amount: { Text("Amount") }.foregroundStyle(theme.quiet)
-            ForEach(Self.categories.indices, id: \.self) { index in
+            // One more, cut off by the edge, so there is no gap.
+            ForEach(0...rows, id: \.self) { index in
                 let money = Self.samples[index % 2]
                 line
-                row { category(Self.categories[index]) } amount: { Text(money.dollars).foregroundStyle(theme.money(money.cents)) }
-                    .background(index == 2 ? theme.selection : theme.page)
+                row { category(Self.categories[index % Self.categories.count]) } amount: { Text(money.dollars).foregroundStyle(theme.money(money.cents)) }
+                    .background(index == selected ? theme.selection : theme.page)
             }
             line
             Spacer(minLength: 0)
