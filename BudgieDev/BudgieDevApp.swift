@@ -4,7 +4,8 @@ import SwiftUI
 @main
 struct BudgieDevApp: App {
     @StateObject private var model = LedgerModel(
-        folder: folder(), appID: AppIdentity.budgieDev.appID, ledgerName: "Fake Ledger",
+        folder: Startup.storage(for: .budgieDev).folder, appID: AppIdentity.budgieDev.appID, ledgerName: "Fake Ledger",
+        importMessage: "Fake data only. Never choose a file from your bank.",
         startingWith: { try FakeDataGenerator(seed: 1).year() })
 
     var body: some Scene {
@@ -20,6 +21,11 @@ struct BudgieDevApp: App {
                 Button("New Account…") { model.addAccount() }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                     .disabled(model.openingProblem != nil || model.isAsking)
+                Button("Import Bank File…") { model.chooseBankFile() }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
+                    .disabled(model.openingProblem != nil || model.isAsking)
+                Button("Clean Up Imported Payees") { model.cleanUpPayees() }
+                    .disabled(model.openingProblem != nil || model.isAsking)
             }
             // Settings is a screen in the main window, not a window of its own.
             CommandGroup(replacing: .appSettings) {
@@ -28,16 +34,5 @@ struct BudgieDevApp: App {
                     .disabled(model.openingProblem != nil)
             }
         }
-    }
-
-    /// Earlier builds saved made-up data unlocked. It is removed rather than converted, so the app starts again with new made-up data.
-    private static func folder() -> URL {
-        let folder = Startup.storage(for: .budgieDev).folder, files = FileManager.default
-        let ledger = "ledger.sqlite"
-        if let names = try? files.contentsOfDirectory(atPath: folder.path), names.contains(ledger) {
-            // The ledger goes last, so stopping partway finishes the next time.
-            for name in names.filter({ $0 != ledger }) + [ledger] { try? files.removeItem(at: folder.appending(path: name)) }
-        }
-        return folder
     }
 }

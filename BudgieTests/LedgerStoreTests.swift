@@ -137,6 +137,44 @@ final class LedgerStoreTests: XCTestCase {
         XCTAssertTrue(store.backups.contains(kept[0]), "Never removed")
     }
 
+    func testALostImportKeyIsNoticed() throws {
+        let ids = BankRowID(nil)
+        try save(fake())
+        try open().change { ledger in
+            let file = try BankFile(Data("Date,Payee,Amount\n2001-01-05,Fake Shop,-5.00".utf8)), card = ledger.accounts.values.first { $0.kind == .creditCard }!
+            try ledger.add(BankImport(file, BankLayout(guessing: file, for: nil), into: card.id, of: ledger, at: .now, makeID: ids.make), key: ids.key)
+        }
+        XCTAssertEqual(try open().ledger.importKey, ids.key)
+        try edit("DELETE FROM secrets")
+        refused(.damaged) { _ = try open() }
+    }
+
+    /// Everything imported before file names were kept still opens, with its own text as the name.
+    func testUpgradingImportsFromVersion4() throws {
+        let account = UUID(), entry = UUID(), row = UUID()
+        let old = try Database()
+        try Schema.prepare(old, upTo: 4)
+        try old.rows("INSERT INTO accounts (id, name, kind, isArchived) VALUES (?, 'Fake Card', 'creditCard', 0)", [.text(account.uuidString)])
+        try old.rows("INSERT INTO transactions (id, date, payee, memo, lines, isDeleted) VALUES (?, '2001-01-05', 'SQ *FAKE CUP', '', ?, 0)", [
+            .text(entry.uuidString),
+            .text("[{\"account\":\"\(account)\",\"cents\":-5},{\"category\":\"\(BudgetCategory.uncategorized.id.uuid)\",\"cents\":5}]"),
+        ])
+        try old.rows("""
+            INSERT INTO bankRows (id, account, entry, date, payee, cents, isPending, contents, importedAt, isUndone)
+            VALUES (?, ?, ?, '2001-01-05', 'SQ *FAKE CUP', -5, 0, '["SQ *FAKE CUP"]', 0, 0)
+            """, [.text(row.uuidString), .text(account.uuidString), .text(entry.uuidString)])
+        try old.rows("INSERT INTO secrets VALUES ('importKey', ?)", [.text(Data(repeating: 7, count: 32).base64EncodedString())])
+        do { _ = try open() }
+        try vault().lock(old.contents()).write(to: file)
+
+        let store = try open()
+        XCTAssertEqual(store.ledger.bankRows[.init(row)]?.name, "SQ *FAKE CUP")
+        XCTAssertNil(store.ledger.bankRows[.init(row)]?.file)
+        try store.change { try $0.apply(PayeeCleanup($0)) }
+        XCTAssertEqual(store.ledger.transactions[.init(entry)]?.payee, "Fake Cup")
+        XCTAssertEqual(store.ledger.bankRows[.init(row)]?.name, "Fake Cup")
+    }
+
     func testAVersion1ExportStillRestores() throws {
         let export = try EncryptedExport.seal(saveVersion1(), passphrase: phrase, appID: appID)
         let expected = try open().ledger

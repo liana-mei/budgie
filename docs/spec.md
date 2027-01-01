@@ -153,6 +153,8 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 ### Entering transactions
 
 - You type straight into a row of the register. Tab moves between fields, and Tab from the last one saves the row and starts the next. A new row starts with today's date. The row that opens after you save one starts with the date of the one you saved. Return saves, Escape cancels, and Command-Z undoes adding, editing and deleting until you quit.
+- Double-clicking a row opens it at the payee, or at the category if that is what you double-clicked. An uncategorized row opens with an empty category box. Left empty, it stays uncategorized.
+- Right-clicking the headings, or the button at their right end, chooses which columns show. One account's register and All Transactions each remember their own. The date and amounts always stay, and Source is hidden at first. While a row is edited, boxes for hidden columns appear under it.
 - Amounts have Outflow and Inflow columns. A display setting switches to one column with plus and minus. The money columns start wide enough for the largest amount in the register, and the text columns share what is left.
 - Dates are shown in the format typed in Settings, such as `mm/dd/yy` or `dd mmm yyyy`. Typed dates are read in the same order, so the day comes first if the format puts it first. Saved data and file names always use `yyyy-mm-dd`.
 - The category field suggests existing categories as you type, with "+ New Category" last. That opens a panel on the right to set where the category is nested and its color, then returns you to the row.
@@ -185,7 +187,7 @@ The ledger and every backup are compressed, then encrypted with AES-256. The dat
 
 ### Backup and export
 
-Backups exist from the first release, because iCloud sync arrives late and is not a backup. The app makes an automatic daily backup inside its own protected storage, encrypted like the ledger, plus a passphrase-encrypted export you can restore from. A plain CSV export is available with a warning. The last 30 daily backups are kept, and the last 5 made just before a restore. A copy from before each database upgrade is always kept. So is a daily backup dated after today, which means the clock was wrong. It is renamed, so the real day still gets its own. Backup, export and restore are in Settings, which opens in the main window from a link at the bottom of the sidebar. The list of backups shows when each was made. An export's suggested name is the ledger's name, date and time, such as `Fake Ledger-2001-01-31-165230.budgie`. The daily backup protects against mistakes, not a lost Mac, so the app reminds you to save an encrypted export elsewhere.
+Backups exist from the first release, because iCloud sync arrives late and is not a backup. The app makes an automatic daily backup inside its own protected storage, encrypted like the ledger, plus a passphrase-encrypted export you can restore from. A plain CSV export, with a warning, comes later. The last 30 daily backups are kept, and the last 5 made just before a restore. A copy from before each database upgrade is always kept. So is a daily backup dated after today, which means the clock was wrong. It is renamed, so the real day still gets its own. Backup, export and restore are in Settings, which opens in the main window from a link at the bottom of the sidebar. The list of backups shows when each was made. An export's suggested name is the ledger's name, date and time, such as `Fake Ledger-2001-01-31-165230.budgie`. The daily backup protects against mistakes, not a lost Mac, so the app reminds you to save an encrypted export elsewhere.
 
 ## Budgeting
 
@@ -264,6 +266,18 @@ CSV and Plaid feed the same pipeline, so adding Plaid later doesn't change the l
 5. **Clean the payee**, for example "SQ \*BLUE CUP 0423" to "Blue Cup". The original text is kept.
 6. **Categorize**, then place everything in a review queue.
 
+How importing a CSV file works:
+
+- You choose a file, and a window shows how each row will be read and what will happen to it. The columns are guessed and can be corrected. The layout is saved for that account. Amounts can be in one column or two, and money in and out can be swapped for banks that show spending as a plus.
+- Rows with no clear date or amount are listed as left out, never skipped quietly. There is a warning if new transactions are from before the account's opening balance, because the balance will change.
+- Imported transactions count at once, in a built-in "Uncategorized" category.
+- **Duplicates** are found by account, date, payee, amount and whether it is pending. The second of two identical rows in a file counts as number 2, so both survive, and both are recognised in the next file. A transaction you edited or deleted isn't imported again.
+- **Pending transactions** work like scheduled ones. They show as upcoming, at the top of the register, and count toward no balance. The final version takes a pending one's place by itself only if the account and amount are the same, the payee is the same or one name is the start of the other, and it is dated up to a week later. Between look-alikes, the closest names are paired first, then ones on the same day, then the oldest with the oldest. Your own changes to it stay. Anything less certain waits for your approval.
+- A whole import is one step to undo, until you quit. After that it can be imported again.
+- After an import the account opens, and the new rows slide in and stay marked for a moment. With the Mac's Reduce Motion setting on, they are only marked.
+- Payees are cleaned as they are imported: card reader and bank prefixes, store numbers and dates are removed, and text all in one case is capitalized. If you renamed earlier transactions with the same cleaned text, the name on the one with the latest date is used instead. Text that only names a kind of payment, such as a check or ATM withdrawal, never passes a name on, and checks keep their number. "Clean Up Imported Payees" in the File menu does the same for earlier imports you haven't renamed, as one step to undo.
+- A Source column says Imported, or Manual for a transaction you typed. Clicking it opens a panel on the right with the file name, when it was imported, and every column of the bank's row as it was written. If a pending transaction has settled, both rows are shown. While the panel is open it follows the selected row.
+
 ### Categorization order
 
 1. Your explicit rules, by payee, amount range or account.
@@ -329,7 +343,7 @@ Sync comes in the last phase, but these are painful to add later:
 - Every record has a globally unique ID, and no other column has a uniqueness rule. SQLiteData [requires this](https://github.com/pointfreeco/sqlite-data/blob/main/Sources/SQLiteData/Documentation.docc/Articles/CloudKitSync.md).
 - Database changes only add tables or columns. They never rename or remove them.
 - Balances and budget totals are always calculated, never synced.
-- Record IDs are visible to Apple even when fields are encrypted. IDs built from bank data use a secret key, so amounts and payees can't be guessed from them.
+- Record IDs are visible to Apple even when fields are encrypted. IDs built from bank data use a secret key, so amounts and payees can't be guessed from them. The key is kept in the encrypted ledger and goes wherever the ledger does.
 
 ### What Apple can see
 
@@ -398,8 +412,11 @@ Build in small steps, each its own pull request with tests:
    - 4a: the theme, account list and register.
    - 4b: adding and editing accounts and transactions.
    - 4c: categories: nesting, order, colors, their Settings page and the right-hand panel.
-   - 4d: plain CSV export with its warning, a reminder to keep an encrypted export elsewhere, and a way to start over when there is nothing to restore.
-5. CSV import: column mapping, duplicate removal, matching, payee cleanup and the review queue.
+   - 4d: encrypted ledger and backups with a recovery code, a reminder to keep an encrypted export elsewhere, and a way to start over when there is nothing to restore.
+5. CSV import, in three parts:
+   - 5a: reading a bank's file, column mapping, duplicate removal, pending transactions, payee cleanup and the Source column.
+   - 5b: the review queue, and matching with typed transactions and the other half of transfers.
+   - 5c: category suggestions.
 6. Reconciliation, then scheduled transactions.
 
 ### Left out

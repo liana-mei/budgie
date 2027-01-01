@@ -94,6 +94,14 @@ private struct SavesSettings: View {
             }
 
             Section {
+                LabeledContent("Made-up files to try importing") {
+                    TextButton("Save Files…") { saveFakeBankFiles() }
+                }
+            } header: {
+                Text("Fake Bank Files")
+            }
+
+            Section {
                 LabeledContent(model.hasRecoveryCode ? "Saved" : "Not saved yet") {
                     TextButton("New Code…") { model.newRecoveryCode() }
                 }
@@ -124,5 +132,19 @@ private struct SavesSettings: View {
         }
         .formStyle(.grouped)
         .font(theme.body)
+    }
+
+    private func saveFakeBankFiles() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose a folder for the made-up bank files."
+        panel.prompt = "Save Here"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        do {
+            for file in FakeBankFiles.all { try Data(file.text.utf8).write(to: folder.appending(path: file.name), options: .withoutOverwriting) }
+            model.notice = "Saved \(FakeBankFiles.all.count) made-up bank files."
+        } catch { model.notice = "The files couldn't all be saved. Some may already be in that folder." }
     }
 }

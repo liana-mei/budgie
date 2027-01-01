@@ -3,14 +3,14 @@ import BudgieCore
 import SwiftUI
 
 enum RegisterColumn: String, CaseIterable {
-    case date, account, payee, category, memo, outflow, inflow, signed, balance
+    case date, account, payee, category, memo, outflow, inflow, signed, balance, source
 
     var title: String { self == .signed ? "Amount" : rawValue.capitalized }
 
     var isMoney: Bool {
         switch self {
         case .outflow, .inflow, .signed, .balance: true
-        case .date, .account, .payee, .category, .memo: false
+        case .date, .account, .payee, .category, .memo, .source: false
         }
     }
 
@@ -19,6 +19,7 @@ enum RegisterColumn: String, CaseIterable {
     fileprivate func minimum(dateWidth: CGFloat) -> CGFloat {
         switch self {
         case .date: dateWidth
+        case .source: 80
         case .outflow, .inflow, .signed, .balance: 96
         case .account, .payee, .category, .memo: 60
         }
@@ -94,20 +95,24 @@ struct RegisterColumnWidths: Equatable {
     /// Zero for a column this register doesn't show.
     subscript(column: RegisterColumn) -> CGFloat { widths[column] ?? 0 }
 
+    func shows(_ column: RegisterColumn) -> Bool { columns.contains(column) }
+
     func minimum(_ column: RegisterColumn) -> CGFloat { column.minimum(dateWidth: dateWidth) }
 
-    init(width: CGFloat, showsAccount: Bool, columns style: AmountColumns, dateWidth: CGFloat = 92,
+    init(width: CGFloat, showsAccount: Bool, columns style: AmountColumns, hidden: Set<RegisterColumn> = [.source], dateWidth: CGFloat = 92,
          amountWidths: [RegisterColumn: CGFloat] = [:], changes: ColumnChanges = .init()) {
         // An account's own register shows its balance instead of its name.
-        let columns: [RegisterColumn] = [.date] + (showsAccount ? [.account] : []) + [.payee, .category, .memo]
-            + (style == .signed ? [.signed] : [.outflow, .inflow]) + (showsAccount ? [] : [.balance])
-        var normal: [RegisterColumn: CGFloat] = [.date: dateWidth, .outflow: 118, .inflow: 118, .signed: 118, .balance: 126]
+        let all: [RegisterColumn] = [.date] + (showsAccount ? [.account] : []) + [.payee, .category, .memo]
+            + (style == .signed ? [.signed] : [.outflow, .inflow]) + (showsAccount ? [] : [.balance]) + [.source]
+        let columns = all.filter { !hidden.contains($0) }
+        var normal: [RegisterColumn: CGFloat] = [.date: dateWidth, .source: 92, .outflow: 118, .inflow: 118, .signed: 118, .balance: 126]
             .merging(amountWidths) { max($0, $1) }.filter { columns.contains($0.key) }
         let shares: [RegisterColumn: CGFloat] = [.account: 0.9, .payee: 1.1, .category: 1.2, .memo: 0.7].filter { columns.contains($0.key) }
         // The words get narrow before the money is pushed past the window's edge.
         let least = shares.keys.map { $0.minimum(dateWidth: dateWidth) }.reduce(0, +)
         let rest = max(0, width - least - normal.values.reduce(0, +) - Self.gap * CGFloat(columns.count - 1) - Self.margin * 2)
         let total = shares.values.reduce(0, +)
+        if shares.isEmpty { normal[.date, default: 0] += rest }
         for (column, share) in shares { normal[column] = column.minimum(dateWidth: dateWidth) + rest * share / total }
 
         let moved = changes[columns]
@@ -115,7 +120,10 @@ struct RegisterColumnWidths: Equatable {
         for column in columns { widths[column] = max(column.minimum(dateWidth: dateWidth), (normal[column] ?? 0) + (moved[column] ?? 0)) }
         // Never leave a gap at the end. Too wide is fine, because the register scrolls.
         let spare = normal.values.reduce(0, +) - widths.values.reduce(0, +)
-        if spare > 0 { widths[.payee, default: 0] += spare }
+        if spare > 0 {
+            let widest = columns.contains(.payee) ? .payee : columns.first { shares[$0] != nil } ?? .date
+            widths[widest, default: 0] += spare
+        }
         self.columns = columns
         self.dateWidth = dateWidth
         self.normal = normal

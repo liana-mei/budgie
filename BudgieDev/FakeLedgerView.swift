@@ -43,6 +43,10 @@ struct FakeLedgerView: View {
             AccountSheet(form: Binding { model.accountForm ?? form } set: { if model.accountForm != nil { model.accountForm = $0 } },
                          save: model.saveAccount, cancel: { model.accountForm = nil })
         }
+        .sheet(item: $model.importForm) { form in
+            ImportSheet(form: Binding { model.importForm ?? form } set: { if model.importForm != nil { model.importForm = $0 } },
+                        ledger: model.ledger, save: model.saveImport, cancel: { model.importForm = nil })
+        }
         .confirmationDialog("Restore this backup?", isPresented: isPresent($model.backupToRestore), presenting: model.backupToRestore) { backup in
             Button("Restore") { model.restore(.backup(backup.backup)) }
         } message: { backup in
@@ -67,7 +71,8 @@ struct FakeLedgerView: View {
                         .onAppear { model.editor.undoManager = undoManager }
                 } else {
                     RegisterScreen(editor: model.editor, title: model.account?.name ?? "All Transactions", balance: model.account?.balance,
-                                   rows: model.rows, longest: model.longestAmounts, ledger: model.ledger, search: $model.search)
+                                   rows: model.rows, longest: model.longestAmounts, ledger: model.ledger, arrival: model.arrival,
+                                   search: $model.search)
                         .toolbar {
                             if case .account(let id) = model.screen {
                                 if model.canUpdateBalance(id) {
@@ -75,6 +80,7 @@ struct FakeLedgerView: View {
                                 }
                                 Button("Edit Account", systemImage: "pencil") { model.editAccount(id) }
                             }
+                            Button("Import Bank File", systemImage: "square.and.arrow.down") { model.chooseBankFile() }
                             Button("New Transaction", systemImage: "plus") { model.newTransaction() }
                         }
                 }

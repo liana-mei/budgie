@@ -74,16 +74,24 @@ struct EditCategoryPanel: View {
     }
 }
 
-private struct PanelFrame<Content: View>: View {
+struct PanelFrame<Content: View>: View {
     @Environment(\.theme) private var theme
     let title: String
     let problem: String?
+    /// Adds a button that closes it, for panels with nothing to save or cancel.
+    var close: (() -> Void)?
     @ViewBuilder let content: Content
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text(title).foregroundStyle(theme.quiet).accessibilityAddTraits(.isHeader)
+                HStack {
+                    Text(title).foregroundStyle(theme.quiet).accessibilityAddTraits(.isHeader)
+                    if let close {
+                        Spacer()
+                        Button("Close", systemImage: "xmark", action: close).labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(theme.quiet)
+                    }
+                }
                 content
                 if let problem {
                     Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(theme.moneyOut)
@@ -100,7 +108,7 @@ private struct PanelFrame<Content: View>: View {
 }
 
 /// A label above its control, because names and paths can be long.
-private struct PanelLine<Content: View>: View {
+struct PanelLine<Content: View>: View {
     @Environment(\.theme) private var theme
     let title: String
     var note: String?

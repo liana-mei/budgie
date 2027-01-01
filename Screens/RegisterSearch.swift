@@ -22,6 +22,6 @@ struct RegisterSearch: Redacted {
 private extension RegisterRow {
     /// On separate lines, so a word can't match the end of one and the start of the next.
     func searchText(_ dates: DateStyle) -> String {
-        [date.text, dates.text(date), account, payee, memo, fullDetail, amount.size, amount.size.filter { $0 != "," }].joined(separator: "\n")
+        [date.text, dates.text(date), account, payee, memo, fullDetail, amount.size, amount.size.filter { $0 != "," }, isPending ? "Pending" : ""].joined(separator: "\n")
     }
 }

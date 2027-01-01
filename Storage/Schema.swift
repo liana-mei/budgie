@@ -39,7 +39,44 @@ enum Schema {
         ALTER TABLE categories ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE categories ADD COLUMN color TEXT;
         """,
+        // The row's `contents` is everything the bank said. A layout's ID is its account's.
+        """
+        CREATE TABLE bankRows (
+            id TEXT PRIMARY KEY NOT NULL,
+            account TEXT NOT NULL,
+            entry TEXT NOT NULL,
+            date TEXT NOT NULL,
+            payee TEXT NOT NULL,
+            cents INTEGER NOT NULL,
+            isPending INTEGER NOT NULL,
+            contents TEXT NOT NULL,
+            importedAt INTEGER NOT NULL,
+            isUndone INTEGER NOT NULL
+        ) STRICT;
+        CREATE TABLE bankLayouts (
+            id TEXT PRIMARY KEY NOT NULL,
+            layout TEXT NOT NULL
+        ) STRICT;
+        CREATE TABLE secrets (
+            id TEXT PRIMARY KEY NOT NULL,
+            value TEXT NOT NULL
+        ) STRICT;
+        """,
+        // `name` is what the import called the payee. Rows from before this kept the bank's own text.
+        """
+        CREATE TABLE importedFiles (
+            id TEXT PRIMARY KEY NOT NULL,
+            name TEXT NOT NULL,
+            headings TEXT NOT NULL
+        ) STRICT;
+        ALTER TABLE bankRows ADD COLUMN file TEXT;
+        ALTER TABLE bankRows ADD COLUMN name TEXT;
+        """,
     ]
+
+    private static let tables = ["accounts", "categories", "transactions", "bankRows", "importedFiles", "bankLayouts", "secrets"]
+    /// The secret's name in the database.
+    private static let importKey = "importKey"
 
     /// Checks the file is sound and one of ours, then brings it up to date. Tests can stop at an older version.
     static func prepare(_ database: Database, upTo target: Int? = nil) throws(StorageError) {
@@ -99,10 +136,31 @@ enum Schema {
                 .text(try encode(entry.lines)), .flag(entry.isDeleted), try milliseconds(entry.enteredAt),
             ])
         }
+        for file in new.importedFiles.values where old.importedFiles[file.id] != file {
+            try database.rows("INSERT OR REPLACE INTO importedFiles (id, name, headings) VALUES (?, ?, ?)", [
+                .text(file.id.uuid.uuidString), .text(file.name), .text(try json(file.headings)),
+            ])
+        }
+        for row in new.bankRows.values where old.bankRows[row.id] != row {
+            try database.rows("""
+                INSERT OR REPLACE INTO bankRows (id, account, entry, date, payee, cents, isPending, contents, importedAt, isUndone, file, name)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, [
+                .text(row.id.uuid.uuidString), .text(row.account.uuid.uuidString), .text(row.transaction.uuid.uuidString), .text(row.date.text),
+                .text(row.payee), .integer(row.amount.cents), .flag(row.isPending), .text(try json(row.cells)), try milliseconds(row.importedAt),
+                .flag(row.isUndone), row.file.map { .text($0.uuid.uuidString) } ?? .null, .text(row.name),
+            ])
+        }
+        for (account, layout) in new.bankLayouts where old.bankLayouts[account] != layout {
+            try database.rows("INSERT OR REPLACE INTO bankLayouts (id, layout) VALUES (?, ?)", [.text(account.uuid.uuidString), .text(try json(layout))])
+        }
+        if let key = new.importKey, key != old.importKey {
+            try database.rows("INSERT OR REPLACE INTO secrets (id, value) VALUES (?, ?)", [.text(importKey), .text(key.base64EncodedString())])
+        }
     }
 
     static func replaceEverything(with new: Ledger, in database: Database) throws(StorageError) {
-        for table in ["accounts", "categories", "transactions"] { try database.execute("DELETE FROM \(table)") }
+        for table in tables { try database.execute("DELETE FROM \(table)") }
         try save(new, over: Ledger(), in: database)
     }
 
@@ -136,8 +194,37 @@ enum Schema {
                                                           lines: decode(lines), enteredAt: enteredAt, isDeleted: isDeleted))
             } catch { throw .damaged }
         }
+        var files: [ImportedFile] = []
+        for row in try database.rows("SELECT id, name, headings FROM importedFiles") {
+            guard let id = row[0].uuid, let name = row[1].text, let headings = row[2].text else { throw .damaged }
+            files.append(ImportedFile(id: .init(id), name: name, headings: try read([String].self, headings)))
+        }
+        var bankRows: [BankRow] = []
+        for row in try database.rows("SELECT id, account, entry, date, payee, cents, isPending, contents, importedAt, isUndone, file, name FROM bankRows") {
+            guard let id = row[0].uuid, let account = row[1].uuid, let entry = row[2].uuid, let date = row[3].text.flatMap({ CalendarDay($0) }),
+                  let payee = row[4].text, let cents = row[5].integer, let isPending = row[6].flag, let contents = row[7].text,
+                  let importedAt = row[8].integer, let isUndone = row[9].flag else { throw .damaged }
+            let file = row[10].uuid, name = row[11].text
+            guard file != nil || row[10] == .null, name != nil || row[11] == .null else { throw .damaged }
+            bankRows.append(BankRow(id: .init(id), account: .init(account), transaction: .init(entry), date: date, payee: payee,
+                                    amount: Money(cents: cents), isPending: isPending, cells: try read([String].self, contents),
+                                    name: name, file: file.map { .init($0) }, importedAt: Date(timeIntervalSince1970: Double(importedAt) / 1000), isUndone: isUndone))
+        }
+        var layouts: [RecordID<Account>: BankLayout] = [:]
+        for row in try database.rows("SELECT id, layout FROM bankLayouts") {
+            guard let id = row[0].uuid, let layout = row[1].text else { throw .damaged }
+            layouts[.init(id)] = try read(BankLayout.self, layout)
+        }
+        var key: Data?
+        if let row = try database.rows("SELECT value FROM secrets WHERE id = ?", [.text(importKey)]).first {
+            key = row[0].text.flatMap { Data(base64Encoded: $0) }
+            guard key?.count == 32 else { throw .damaged }
+        }
+        // Without it, the next import would add every row again.
+        guard key != nil || bankRows.isEmpty else { throw .damaged }
         do {
-            return try Ledger(accounts: accounts, categories: categories, transactions: transactions)
+            return try Ledger(accounts: accounts, categories: categories, transactions: transactions, bankRows: bankRows,
+                              importedFiles: files, bankLayouts: layouts, importKey: key)
         } catch { throw .damaged }
     }
 
@@ -145,6 +232,18 @@ enum Schema {
         guard let date else { return .null }
         guard let whole = Int(exactly: (date.timeIntervalSince1970 * 1000).rounded()) else { throw .cannotSave }
         return .integer(whole)
+    }
+
+    private static func json(_ value: some Encodable) throws(StorageError) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let data = try? encoder.encode(value) else { throw .cannotSave }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private static func read<Value: Decodable>(_ type: Value.Type, _ text: String) throws(StorageError) -> Value {
+        guard let value = try? JSONDecoder().decode(type, from: Data(text.utf8)) else { throw .damaged }
+        return value
     }
 
     // MARK: Lines. All of a transaction's lines are one field, so a sync can never mix two versions of a split.
@@ -156,17 +255,12 @@ enum Schema {
     }
 
     private static func encode(_ lines: [Line]) throws(StorageError) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        let saved = lines.map { SavedLine(account: $0.account?.uuid, category: $0.category?.uuid, cents: $0.amount.cents) }
-        guard let data = try? encoder.encode(saved) else { throw .cannotSave }
-        return String(decoding: data, as: UTF8.self)
+        try json(lines.map { SavedLine(account: $0.account?.uuid, category: $0.category?.uuid, cents: $0.amount.cents) })
     }
 
     private static func decode(_ text: String) throws(StorageError) -> [Line] {
-        guard let saved = try? JSONDecoder().decode([SavedLine].self, from: Data(text.utf8)) else { throw .damaged }
         var lines: [Line] = []
-        for line in saved {
+        for line in try read([SavedLine].self, text) {
             let amount = Money(cents: line.cents)
             switch (line.account, line.category) {
             case (let account?, let category?): lines.append(.both(.init(account), .init(category), amount))

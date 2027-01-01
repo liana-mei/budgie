@@ -1,9 +1,8 @@
-import BudgieCore
 import Foundation
 
 extension Money {
     /// Reads what someone typed, such as "1,234.5", "$12" or "-3.20". Nil unless it is an exact amount in cents.
-    init?(typed text: String) {
+    public init?(typed text: String) {
         var rest = text.trimmingCharacters(in: .whitespaces)[...]
         func drop(_ signs: String) -> Bool {
             guard let first = rest.first, signs.contains(first) else { return false }
@@ -26,8 +25,26 @@ extension Money {
         self.init(cents: isNegative ? -cents : cents)
     }
 
+    /// Reads an amount from a bank's file, which may also be "(12.34)", "12.34-" or "+12.34".
+    init?(bank text: String) {
+        var rest = text.trimmingCharacters(in: .whitespaces)
+        var isNegative = false
+        if rest.hasPrefix("("), rest.hasSuffix(")") {
+            rest = String(rest.dropFirst().dropLast())
+            isNegative = true
+        } else if rest.hasSuffix("-") {
+            rest.removeLast()
+            isNegative = true
+        } else if rest.hasPrefix("+") {
+            rest.removeFirst()
+        }
+        // Only one way of showing a minus at a time.
+        guard let money = Money(typed: rest), money.fitsInLine, !isNegative || !rest.contains("-") else { return nil }
+        self = isNegative ? -money : money
+    }
+
     /// The same amount, ready to edit: no dollar sign or commas.
-    var plain: String {
+    public var plain: String {
         let size = cents.magnitude, fraction = size % 100
         return "\(cents < 0 ? "-" : "")\(size / 100).\(fraction < 10 ? "0" : "")\(fraction)"
     }

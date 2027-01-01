@@ -18,9 +18,7 @@ final class LedgerModel: ObservableObject {
         /// Such as "2001-12-31 at 4:52 PM", with the date and time as chosen in Settings.
         var when: String {
             guard let madeAt else { return CalendarDay(backup.day).map(dates.text) ?? backup.day }
-            let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: madeAt)
-            guard let day = CalendarDay(year: parts.year ?? 0, month: parts.month ?? 0, day: parts.day ?? 0) else { return backup.day }
-            return "\(dates.text(day)) at \(ClockTime.text(madeAt, uses24Hours: uses24Hours))"
+            return ClockTime.moment(madeAt, dates: dates, uses24Hours: uses24Hours)
         }
     }
 
@@ -51,11 +49,16 @@ final class LedgerModel: ObservableObject {
     /// Set when the saved ledger can't be opened. Only restoring a backup is possible then.
     @Published private(set) var openingProblem: StorageError?
 
+    /// What was just imported, while it is being pointed out.
+    @Published private(set) var arrival: Arrival?
+
     @Published private(set) var screen = Screen.allTransactions {
         didSet {
             guard screen != oldValue else { return }
+            endArrival()
             search = ""
             editor.select(nil)
+            editor.closeSource()
             loadRegister()
             loadBackups()
         }
@@ -64,6 +67,7 @@ final class LedgerModel: ObservableObject {
         didSet { if search != oldValue { searchChanged() } }
     }
     @Published var accountForm: AccountForm?
+    @Published var importForm: ImportForm?
     @Published var askingPassphrase: PassphraseUse?
     @Published var passphrase = ""
     @Published var repeated = ""
@@ -98,6 +102,7 @@ final class LedgerModel: ObservableObject {
     private let appID: String
     private let ledgerName: String
     private let keeper: any KeyKeeper
+    private let importMessage: String
     /// Asked for again the next time the app opens.
     private var isCodePutOff = false
     private var store: LedgerStore?
@@ -111,13 +116,16 @@ final class LedgerModel: ObservableObject {
     /// The same rows, ready to search. Made when a search starts.
     private var prepared: RegisterSearch?
     private var searching: Task<Void, Never>?
+    private var arriving: Task<Void, Never>?
 
-    /// `ledgerName` starts the suggested name of an export. `first` fills a ledger that has nothing in it yet.
-    init(folder: URL, appID: String, ledgerName: String, keeper: any KeyKeeper = SecurityChip(), startingWith first: (() throws -> Ledger)? = nil) {
+    /// `ledgerName` starts the suggested name of an export. `importMessage` shows above the list of files to import. `first` fills a ledger that has nothing in it yet.
+    init(folder: URL, appID: String, ledgerName: String, keeper: any KeyKeeper = SecurityChip(), importMessage: String = "",
+         startingWith first: (() throws -> Ledger)? = nil) {
         self.folder = folder
         self.appID = appID
         self.ledgerName = ledgerName
         self.keeper = keeper
+        self.importMessage = importMessage
         do {
             let store = try LedgerStore(folder: folder, appID: appID, keeper: keeper)
             self.store = store
@@ -143,7 +151,7 @@ final class LedgerModel: ObservableObject {
     }
 
     /// A form is open, so nothing else may start until it is finished.
-    var isAsking: Bool { accountForm != nil || askingPassphrase != nil || recoveryCode != nil }
+    var isAsking: Bool { accountForm != nil || importForm != nil || askingPassphrase != nil || recoveryCode != nil }
 
     func newTransaction() {
         guard !isAsking else { return }
@@ -193,6 +201,71 @@ final class LedgerModel: ObservableObject {
         if let step { editor.canUndo(step) }
         // A new account opens, ready for its first transaction.
         if let new = ledger.accounts.keys.first(where: { !before.contains($0) }) { go(to: .account(new)) }
+    }
+
+    // MARK: Importing
+
+    func chooseBankFile() {
+        guard !isAsking, editor.leave() else { return }
+        let panel = NSOpenPanel()
+        panel.message = importMessage
+        panel.prompt = "Continue"
+        panel.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let data = try? Data(contentsOf: url) else { return notice = StorageError.cannotReadFile.message }
+        openBankFile(data, named: url.lastPathComponent)
+    }
+
+    func openBankFile(_ data: Data, named name: String) {
+        do {
+            var current: RecordID<Account>?
+            if case .account(let id) = screen { current = id }
+            importForm = ImportForm(try BankFile(data), named: name, for: current, in: ledger, at: .now)
+        } catch { notice = error.message }
+    }
+
+    func saveImport() {
+        guard let form = importForm, let new = form.plan, !new.isEmpty else { return }
+        let key = form.ids.key
+        do { try save { try $0.add(new, key: key) } } catch {
+            importForm?.problem = RegisterEditor.message(error)
+            return
+        }
+        importForm = nil
+        editor.canUndo(LedgerStep(name: "Import") { try $0.undo(new) } redo: { try $0.add(new, key: key) })
+        go(to: .account(new.account))
+        // A search could hide them.
+        search = ""
+        show(Arrival(added: new.addedIDs, settled: new.settledIDs, isWaiting: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
+    }
+
+    /// Gives payees imported earlier the names a new import would.
+    func cleanUpPayees() {
+        guard !isAsking, editor.leave() else { return }
+        let cleanup = PayeeCleanup(ledger), count = cleanup.count
+        guard count > 0 else { return notice = "There are no imported payees to clean up." }
+        do { try save { try $0.apply(cleanup) } } catch { return notice = RegisterEditor.message(error) }
+        editor.canUndo(LedgerStep(name: "Clean Up Payees") { try $0.undo(cleanup) } redo: { try $0.apply(cleanup) })
+        notice = count == 1 ? "1 payee was cleaned up." : "\(count) payees were cleaned up."
+    }
+
+    /// Once the import window has closed, the new rows slide in. They stay marked for a moment, then fade to normal.
+    private func show(_ new: Arrival) {
+        arriving?.cancel()
+        arrival = new
+        arriving = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            withAnimation(.smooth(duration: 0.5)) { self?.arrival?.isWaiting = false }
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.8)) { self?.arrival = nil }
+        }
+    }
+
+    private func endArrival() {
+        arriving?.cancel()
+        arrival = nil
     }
 
     // MARK: Recovery code
@@ -355,7 +428,7 @@ final class LedgerModel: ObservableObject {
         guard let new = store?.ledger, new != ledger else { return }
         let old = ledger
         ledger = new
-        if new.accounts != old.accounts || new.transactions != old.transactions {
+        if new.accounts != old.accounts || new.transactions != old.transactions || new.bankRows != old.bankRows {
             groups = AccountGroup.all(in: new)
             netWorth = groups.map(\.total).total()
         }
