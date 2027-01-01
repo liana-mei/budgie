@@ -6,7 +6,7 @@ import SwiftUI
 struct FakeLedgerView: View {
     @Environment(\.theme) private var theme
     @Environment(\.undoManager) private var undoManager
-    @ObservedObject var model: FakeLedgerModel
+    @ObservedObject var model: LedgerModel
 
     var body: some View {
         Group {
@@ -98,7 +98,7 @@ struct FakeLedgerView: View {
 
 /// Asks for a passphrase. It is used once and never saved.
 private struct PassphraseSheet: View {
-    @ObservedObject var model: FakeLedgerModel
+    @ObservedObject var model: LedgerModel
     let isExport: Bool
 
     private var canContinue: Bool {

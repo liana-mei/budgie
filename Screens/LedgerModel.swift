@@ -4,9 +4,9 @@ import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The saved fake ledger, ready for the screens, plus the backup and export actions.
+/// The saved ledger, ready for the screens, plus the backup and export actions. Both apps can use it.
 @MainActor
-final class FakeLedgerModel: ObservableObject {
+final class LedgerModel: ObservableObject {
     struct BackupRow: Identifiable {
         let backup: Backup
         let madeAt: Date?
@@ -85,6 +85,7 @@ final class FakeLedgerModel: ObservableObject {
 
     private let folder: URL
     private let appID: String
+    private let ledgerName: String
     private var store: LedgerStore?
     /// Every row of the register on screen, before searching.
     private var register: [RegisterRow] = [] {
@@ -94,15 +95,17 @@ final class FakeLedgerModel: ObservableObject {
     private var prepared: RegisterSearch?
     private var searching: Task<Void, Never>?
 
-    init(folder: URL, appID: String) {
+    /// `ledgerName` starts the suggested name of an export. `first` fills a ledger that has nothing in it yet.
+    init(folder: URL, appID: String, ledgerName: String, startingWith first: (() throws -> Ledger)? = nil) {
         self.folder = folder
         self.appID = appID
+        self.ledgerName = ledgerName
         do {
             let store = try LedgerStore(folder: folder, appID: appID)
             self.store = store
-            if store.ledger == Ledger() {
-                let fake = try FakeDataGenerator(seed: 1).year()
-                try store.change { $0 = fake }
+            if let first, store.ledger == Ledger() {
+                let new = try first()
+                try store.change { $0 = new }
             }
         } catch {
             openingProblem = error as? StorageError ?? .cannotSave
@@ -212,7 +215,7 @@ final class FakeLedgerModel: ObservableObject {
         panel.prompt = "Continue"
         panel.canCreateDirectories = true
         panel.allowedContentTypes = Self.exportType
-        panel.nameFieldStringValue = EncryptedExport.fileName(ledger: "Fake Ledger")
+        panel.nameFieldStringValue = EncryptedExport.fileName(ledger: ledgerName)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         ask(.export(url))
     }
