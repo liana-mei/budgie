@@ -17,7 +17,7 @@ Update this file in the same pull request as the work. The spec says what each s
 - [ ] Phase 1.5c: category suggestions
 - [ ] Phase 1.6: reconciliation, scheduled transactions
 - [x] Phase 1.7a: ready-made themes, light and dark, text size (built before 1.5b)
-- [ ] Phase 1.7b: editing colors and fonts, your own themes, theme files
+- [x] Phase 1.7b: editing colors and fonts, your own themes, theme files
 
 ## Notes for the next session
 
@@ -40,6 +40,9 @@ Update this file in the same pull request as the work. The spec says what each s
 - Undoing a rename can leave two accounts with the same name, if the old name was given to a new account in between. Balances stay right.
 - A row being typed is lost if the app quits before it is saved.
 - Themes are in `Screens/Themes.swift`. `madeReadable()` strengthens any color that is too faint, so the colors on screen can differ slightly from the ones written there. Sizes that hold text go through `theme.scaled`.
+- Your own themes are in `Screens/OwnThemes.swift`, and `ThemeEditor` is the only thing that saves them. The list of fonts is only put together when its dropdown is opened.
+- Hover notes are small windows the app places itself. The Mac's popover opened far from the icon.
+- After 1.7 comes Phase 2, the budget, ahead of 1.5b. Its choices are in the spec under "Past and future months".
 - The sidebar is laid out by `SidebarLayout`, not the Mac's split view, which floats it in a panel with a gap around it. The register no longer runs under it in the app, but one of its tests still covers that.
 - The sidebar's list has its own highlight turned off, so the theme's shows instead.
 - The Screens folder is shared code, but only Budgie Dev uses it so far. Its `LedgerModel` does the saving, searching, restoring and exporting. The main window and Settings screen are still in BudgieDev. Budgie doesn't link Core or Storage yet. It will once it has something to show.

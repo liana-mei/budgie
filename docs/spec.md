@@ -164,7 +164,7 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 - Category names show as colored badges. Display settings can switch them to colored dots beside the name. The row being edited shows them the same way.
 - Display settings can replace the 12 standard category colors with your own list of hex codes, of any length. Categories keep the color they have until it is changed.
 - Opening a category shows how many transactions use it, and the earliest and most recent dates. Ones inside it aren't counted.
-- The Categories tab in Settings renames, reorders, colors and nests categories. Archiving one takes everything inside it along. Income and spending categories can't go inside each other, and two categories can share a name only in different places. A nested category uses the color of the one it is inside unless it has its own or is set to no color. Nesting has no fixed limit. Phase 2 decides which levels can hold budget money.
+- The Categories tab in Settings renames, reorders, colors and nests categories. Archiving one takes everything inside it along. Income and spending categories can't go inside each other, and two categories can share a name only in different places. A nested category uses the color of the one it is inside unless it has its own or is set to no color. Nesting has no fixed limit.
 
 ### Reconciliation
 
@@ -250,7 +250,10 @@ Here that is 2,000 + 140 − 50 + 50 + 50 = 2,190. These formulas also held acro
 
 - **Future months** can be assigned now. Expected income isn't counted until it arrives.
 - **Past months** can be edited. Changes carry forward, and the app previews what would move before you confirm.
-- **Start month:** the budget begins in a month you choose. Earlier transactions are categorized like any others, by rules, history, the local model and bulk edits, and they feed the spending, income and net worth charts. They have no assigned amounts or overspending.
+- **Start month:** the budget begins in the month its ledger is created. The cash in budget accounts at that point becomes Ready to Assign. Earlier transactions are categorized like any others, by rules, history, the local model and bulk edits, and they feed the spending, income and net worth charts. They have no assigned amounts or overspending.
+- **Reset Budget,** a button in Settings, starts the budget again from the current month. It clears every assigned amount and all overspending, and the cash you have becomes Ready to Assign. Transactions and their categories stay as they are.
+- **Every category can hold money,** whatever it is nested in. One with others inside it also shows the total for all of them.
+- **Uncategorized spending** has its own row, which shows as overspent until it is given a category.
 
 ### Scheduled transactions
 
@@ -376,7 +379,10 @@ All styling comes from one theme: base font size, navigation, header and ledger 
 - The sidebar and the strip behind the window's buttons are themed too. The sidebar reaches the window's edges, and can be resized or hidden.
 - Category colors aren't part of a theme. The standard ones shift slightly to stand out in each theme, and your own hex colors stay exactly as you set them.
 - The ledger font must have equal-width digits so columns line up.
-- You can make your own themes in a panel on the right of the Display tab, with a live preview, and import or export them.
+- You can make your own themes in a panel on the right of the Display tab. It changes each color for light and dark, and the fonts for the sidebar, the headings and controls, and the ledger. The whole app shows each change at once.
+- Ready-made themes never change. Editing one makes a copy, which goes away again if you close it without changing anything.
+- Your own colors are used exactly as they are. A warning marks text colors that are hard to read.
+- A theme can be saved as a file and opened again. The file holds its name, colors, fonts and the text size. Opening one always adds a new theme.
 - Theme files hold no financial data, so they can live in git.
 
 ### Code structure

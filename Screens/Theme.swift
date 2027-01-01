@@ -5,13 +5,28 @@ import SwiftUI
 /// Every font and color in the app. Screens can't set their own, and tools/test_project.py checks that.
 struct Theme: Sendable {
     enum Typeface: Hashable, Sendable {
-        case sans, serif
+        case sans, serif, mono
         /// A font installed on this Mac, by family name. If it's missing, macOS's own monospaced font stands in.
         case named(String)
     }
 
     static func isInstalled(_ family: String) -> Bool {
         NSFontManager.shared.availableMembers(ofFontFamily: family)?.isEmpty == false
+    }
+
+    /// Every font on this Mac, by family name.
+    static let families = NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    /// The ones a ledger can use. This goes by what each font says about itself, because opening every font is slow.
+    static let ledgerFamilies = families.filter { family in
+        let traits = NSFontManager.shared.availableMembers(ofFontFamily: family)?.first.flatMap { $0.count > 3 ? $0[3] as? UInt : nil } ?? 0
+        return NSFontTraitMask(rawValue: traits).contains(.fixedPitchFontMask) || family == "Azeret Mono"
+    }
+
+    /// Opens the font to measure it, so this is for one font and not a whole list.
+    static func hasEvenDigits(_ family: String) -> Bool {
+        guard let font = NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: family]), size: 100), font.familyName == family,
+              font.coveredCharacterSet.isSuperset(of: CharacterSet(charactersIn: "0123456789$.,-")) else { return false }
+        return Set((0...9).map { ("\($0)" as NSString).size(withAttributes: [.font: font]).width.rounded() }).count == 1
     }
 
     /// One color for light mode and one for dark, written like 0x1F5FA8.
@@ -42,6 +57,10 @@ struct Theme: Sendable {
                 let (from, to) = (Double(a >> shift & 0xFF), Double(b >> shift & 0xFF))
                 return sum | UInt32((from + (to - from) * amount).rounded()) << shift
             }
+        }
+
+        func standsOut(from pages: [Shade], by least: Double) -> Bool {
+            pages.allSatisfy { Self.contrast(light, $0.light) > least && Self.contrast(dark, $0.dark) > least }
         }
 
         /// The same color, made just dark or light enough to stand out from every one of these.
@@ -93,14 +112,24 @@ struct Theme: Sendable {
         for color in [\Theme.quietShade, \.accentShade, \.moneyInShade, \.moneyOutShade] {
             new[keyPath: color] = self[keyPath: color].standingOut(from: pages, by: 4.6)
         }
-        new.categoryShades = categoryShades.mapValues { $0.standingOut(from: [pageShade, selectionShade], by: 3.1) }
-        // Names have to be readable on badges too, even ones in your own black or white. Paler badges come first, then stronger text.
-        let colors = new.categoryShades.values + [0x000000, 0xFFFFFF].map { Shade(light: $0, dark: $0) }
-        func badges(_ strength: Double) -> [Shade] { [pageShade, selectionShade].flatMap { page in colors.map { $0.over(page, strength) } } }
-        let strengths = stride(from: badgeStrength, through: 0.16, by: -0.02)
-        new.badgeStrength = strengths.first { new.textShade.standingOut(from: badges($0), by: 4.55) == new.textShade } ?? 0.16
-        new.textShade = new.textShade.standingOut(from: badges(new.badgeStrength), by: 4.55)
+        new = new.suitingCategories()
+        new.textShade = new.textShade.standingOut(from: new.badges(new.badgeStrength), by: 4.55)
         return new
+    }
+
+    /// The same theme with the standard category colors made to stand out on its page, and badges pale enough to read names on.
+    func suitingCategories() -> Theme {
+        var new = self
+        new.categoryShades = categoryShades.mapValues { $0.standingOut(from: [pageShade, selectionShade], by: 3.1) }
+        let strengths = stride(from: badgeStrength, through: 0.16, by: -0.02)
+        new.badgeStrength = strengths.first { new.textShade.standsOut(from: new.badges($0), by: 4.55) } ?? 0.16
+        return new
+    }
+
+    /// Every badge there could be, including ones in your own black or white.
+    private func badges(_ strength: Double) -> [Shade] {
+        let colors = categoryShades.values + [0x000000, 0xFFFFFF].map { Shade(light: $0, dark: $0) }
+        return [pageShade, selectionShade].flatMap { page in colors.map { $0.over(page, strength) } }
     }
 
     /// A length that grows and shrinks with the text.
@@ -164,14 +193,24 @@ struct Theme: Sendable {
         switch face {
         case .sans: .system(size: size)
         case .serif: .system(size: size, design: .serif)
+        case .mono: .system(size: size, design: .monospaced)
         case .named(let name): Self.isInstalled(name) ? .custom(name, size: size) : .system(size: size, design: .monospaced)
         }
     }
 
     private func field(_ face: Typeface, _ weightName: String, _ weight: NSFont.Weight) -> NSFont {
-        // By name, because asking macOS for a light weight can pick an even thinner one.
-        if case .named(let family) = face, Self.isInstalled(family),
-           let font = NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: family, .face: weightName]), size: baseSize) { return font }
+        switch face {
+        case .sans: return .systemFont(ofSize: baseSize, weight: weight)
+        case .serif:
+            let font = NSFont.systemFont(ofSize: baseSize, weight: weight)
+            return font.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: baseSize) } ?? font
+        case .named(let family) where Self.isInstalled(family):
+            // By name, because asking macOS for a light weight can pick an even thinner one. Not every font has that weight.
+            for attributes in [[.family: family, .face: weightName], [.family: family]] as [[NSFontDescriptor.AttributeName: Any]] {
+                if let font = NSFont(descriptor: NSFontDescriptor(fontAttributes: attributes), size: baseSize), font.familyName == family { return font }
+            }
+        case .mono, .named: break
+        }
         return .monospacedSystemFont(ofSize: baseSize, weight: weight)
     }
 
@@ -182,6 +221,21 @@ struct Theme: Sendable {
             let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? shade.dark : shade.light
             func part(_ shift: UInt32) -> CGFloat { CGFloat(hex >> shift & 0xFF) / 255 }
             return NSColor(srgbRed: part(16), green: part(8), blue: part(0), alpha: 1)
+        }
+    }
+}
+
+extension Binding where Value == UInt32 {
+    /// For the Mac's color picker.
+    var asColor: Binding<Color> {
+        Binding<Color> {
+            func part(_ shift: UInt32) -> Double { Double(wrappedValue >> shift & 0xFF) / 255 }
+            return Color(.sRGB, red: part(16), green: part(8), blue: part(0))
+        } set: { new in
+            guard let color = NSColor(new).usingColorSpace(.sRGB) else { return }
+            wrappedValue = [color.redComponent, color.greenComponent, color.blueComponent].reduce(0) {
+                $0 << 8 | UInt32((Swift.min(Swift.max($1, 0), 1) * 255).rounded())
+            }
         }
     }
 }

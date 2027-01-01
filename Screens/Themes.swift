@@ -47,8 +47,6 @@ enum TextSize: Int, CaseIterable {
 enum ThemeChoice: String, CaseIterable, Identifiable {
     case grey, catppuccin, solarized, gruvbox, nord, rosePine, tokyoNight, highContrast
 
-    static let settingName = "theme"
-
     var id: Self { self }
     var name: String {
         switch self {
@@ -160,13 +158,14 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
 
 /// Gives everything inside it the theme chosen in Settings.
 private struct ChosenTheme: ViewModifier {
-    @AppStorage(ThemeChoice.settingName) private var choice = ThemeChoice.grey
+    @AppStorage(ThemePick.settingName) private var pick = ThemePick.ready(.grey)
+    @AppStorage(OwnThemes.settingName) private var own = OwnThemes()
     @AppStorage(ThemeMode.settingName) private var mode = ThemeMode.match
     @AppStorage(TextSize.settingName) private var size = TextSize.standard
 
     func body(content: Content) -> some View {
         content
-            .environment(\.theme, choice.theme(size))
+            .environment(\.theme, own.theme(pick, size))
             .onChange(of: mode, initial: true) { mode.apply() }
     }
 }
@@ -190,26 +189,34 @@ extension View {
     func themedForm() -> some View { modifier(ThemedForm()) }
 }
 
-/// Every ready-made theme as a small sample of itself.
+/// Every theme as a small sample of itself, your own after the ready-made ones.
 struct ThemePicker: View {
     @Environment(\.theme) private var theme
-    @Binding var choice: ThemeChoice
+    @ObservedObject var editor: ThemeEditor
     let size: TextSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Theme")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: theme.scaled(170)), spacing: 12)], spacing: 12) {
-                ForEach(ThemeChoice.allCases) { option in
-                    Button { choice = option } label: {
-                        ThemeSample(name: option.name, isChosen: option == choice).environment(\.theme, option.theme(size))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(option.name)
-                    .accessibilityAddTraits(option == choice ? .isSelected : [])
-                }
+                ForEach(ThemeChoice.allCases) { sample($0.name, .ready($0)) }
+                ForEach(editor.own.all) { sample($0.name, .own($0.id)) }
             }
+            HStack {
+                TextButton(editor.current == nil ? "Customize…" : "Edit…") { editor.edit() }.disabled(editor.isOpen)
+                TextButton("Open Theme File…") { editor.chooseFile() }
+            }
+            if let problem = editor.fileProblem { Text(problem).foregroundStyle(theme.moneyOut) }
         }
+    }
+
+    private func sample(_ name: String, _ pick: ThemePick) -> some View {
+        Button { editor.choose(pick) } label: {
+            ThemeSample(name: name, isChosen: pick == editor.pick).environment(\.theme, editor.own.theme(pick, size))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(pick == editor.pick ? .isSelected : [])
     }
 }
 

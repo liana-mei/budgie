@@ -28,8 +28,9 @@ struct HoverArea: NSViewRepresentable {
 
     final class Area: NSView {
         var note: HoverArea
-        private var popover: NSPopover?
-        var isShowing: Bool { popover?.isShown == true }
+        /// Not the Mac's own popover, which could open far from the icon.
+        private(set) var panel: NSPanel?
+        var isShowing: Bool { panel != nil }
 
         init(_ note: HoverArea) {
             self.note = note
@@ -54,19 +55,38 @@ struct HoverArea: NSViewRepresentable {
         override func mouseDown(with event: NSEvent) { show() }
 
         private func show() {
-            guard !isShowing, window != nil else { return }
-            let popover = NSPopover()
-            // Closes only when the pointer leaves, so it never takes a click meant for the form.
-            popover.behavior = .applicationDefined
-            popover.animates = false
-            popover.contentViewController = NSHostingController(rootView: NoteText(text: note.text).environment(\.theme, note.theme))
-            popover.show(relativeTo: bounds, of: self, preferredEdge: .maxY)
-            self.popover = popover
+            guard !isShowing, let window else { return }
+            let text = NSHostingView(rootView: NoteText(text: note.text).environment(\.theme, note.theme))
+            let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            panel.isReleasedWhenClosed = false
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.hasShadow = true
+            // Never takes a click meant for the form.
+            panel.ignoresMouseEvents = true
+            panel.appearance = window.effectiveAppearance
+            panel.contentView = text
+            let icon = window.convertToScreen(convert(bounds, to: nil))
+            panel.setFrame(Self.place(text.fittingSize, by: icon, in: window.screen?.visibleFrame), display: true)
+            window.addChildWindow(panel, ordered: .above)
+            self.panel = panel
+        }
+
+        /// Just above the icon, or just below it if there is no room, and never off the sides of the screen.
+        static func place(_ size: CGSize, by icon: CGRect, in screen: CGRect?) -> CGRect {
+            let gap = 2.0
+            var place = CGRect(x: icon.midX - size.width / 2, y: icon.maxY + gap, width: size.width, height: size.height)
+            guard let screen else { return place }
+            if place.maxY > screen.maxY { place.origin.y = icon.minY - gap - size.height }
+            place.origin.x = max(screen.minX, min(place.minX, screen.maxX - size.width))
+            return place
         }
 
         func hide() {
-            popover?.close()
-            popover = nil
+            guard let panel else { return }
+            panel.parent?.removeChildWindow(panel)
+            panel.orderOut(nil)
+            self.panel = nil
         }
     }
 }
@@ -83,5 +103,7 @@ private struct NoteText: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(12)
             .background(theme.page)
+            .clipShape(.rect(cornerRadius: 8))
+            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.line) }
     }
 }

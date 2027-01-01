@@ -128,6 +128,16 @@ final class AccountFormTests: XCTestCase {
             let middle = note.convert(CGPoint(x: note.bounds.midX, y: note.bounds.midY), to: nil)
             XCTAssertTrue(frame.hitTest(frame.convert(middle, from: nil)) === note, "Nothing covers it")
 
+            // The note opens right above its icon, and closes again.
+            let click = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                                         context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            note.mouseDown(with: click)
+            XCTAssertTrue(note.isShowing)
+            XCTAssertGreaterThan(try XCTUnwrap(note.panel?.contentView).fittingSize.height, 30)
+            note.hide()
+            XCTAssertFalse(note.isShowing)
+            XCTAssertEqual(window.childWindows ?? [], [])
+
             let menus = all(NSPopUpButton.self, in: root)
             XCTAssertEqual(menus.count, form.purpose == .add ? 1 : 0)
             if let menu = menus.first {

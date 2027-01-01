@@ -99,6 +99,7 @@ final class LedgerModelTests: XCTestCase {
         let transfers = RegisterSearch(all).rows(matching: "transfer: fake")
         XCTAssertFalse(transfers.isEmpty)
         XCTAssertTrue(transfers.allSatisfy { !$0.transfer.isEmpty }, "Found by the word, though a symbol is shown")
+        XCTAssertEqual(RegisterSearch(all).rows(matching: "⇄ fake"), transfers)
         XCTAssertLessThan(model.rows.count, all.count)
         XCTAssertEqual(model.longestAmounts, LongestAmounts(all), "The columns stay put")
         model.search = ""

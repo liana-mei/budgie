@@ -47,23 +47,34 @@ struct SettingsScreen: View {
 private struct DisplaySettings: View {
     @Environment(\.theme) private var theme
     @AppStorage(ThemeMode.settingName) private var mode = ThemeMode.match
-    @AppStorage(ThemeChoice.settingName) private var choice = ThemeChoice.grey
     @AppStorage(TextSize.settingName) private var size = TextSize.standard
     @AppStorage(AmountColumns.settingName) private var columns = AmountColumns.outAndIn
     @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     @AppStorage(DateStyle.settingName) private var dates = DateStyle()
     @AppStorage(CategoryPalette.settingName) private var palette = CategoryPalette()
     @AppStorage(ClockTime.settingName) private var uses24Hours = ClockTime.macUses24Hours
+    @StateObject private var editor = ThemeEditor()
     @StateObject private var typing = DateStyleTyping()
     @StateObject private var typingColors = CategoryPaletteTyping()
 
     var body: some View {
+        HStack(spacing: 0) {
+            form
+            if editor.isOpen, let own = editor.current {
+                Divider()
+                ThemePanel(editor: editor, own: own).id(own.id)
+            }
+        }
+        .onDisappear { editor.close() }
+    }
+
+    private var form: some View {
         Form {
             Section {
                 LabeledContent("Mode") {
                     ThemedPicker(name: "Mode", groups: [.init(options: ThemeMode.allCases.map { ($0.name, $0) })], selection: $mode)
                 }
-                ThemePicker(choice: $choice, size: size)
+                ThemePicker(editor: editor, size: size)
                 LabeledContent("Text size") {
                     ThemedPicker(name: "Text size", groups: [.init(options: TextSize.allCases.map { ($0.name, $0) })], selection: $size)
                 }
