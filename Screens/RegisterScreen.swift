@@ -85,8 +85,10 @@ struct RegisterScreen: View {
                 // A few rows stay at the top. More than fit make it taller, so it scrolls.
                 .frame(minHeight: visible.height, alignment: .top)
             }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { scrolled.x = $1 }
-            .onChange(of: editor.target) { if editor.target == .new { scroll.scrollTo(Self.newRow, anchor: .top) } }
+            // The list also runs under the sidebar, and its offset counts from there. Without the inset, the headings
+            // would sit a sidebar's width away from their columns.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { scrolled.x = $1 }
+            .onChange(of: editor.target) { if editor.target == .new { scroll.scrollTo(Self.newRow, anchor: .topLeading) } }
             .onChange(of: editor.selected) { if editor.target == nil, let id = editor.selected { scroll.scrollTo(id) } }
         }
         .background {

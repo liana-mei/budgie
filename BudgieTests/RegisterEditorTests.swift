@@ -470,6 +470,62 @@ final class RegisterEditorTests: XCTestCase {
         override var canBecomeKey: Bool { true }
     }
 
+    /// The list runs under the sidebar, which once pushed the headings away from their columns.
+    func testHeadingsStayOverTheirColumnsBesideASidebar() throws {
+        struct Window: View {
+            let editor: RegisterEditor
+            let desk: () -> Ledger
+            var body: some View {
+                NavigationSplitView {
+                    List { Text("Fake Checking") }.navigationSplitViewColumnWidth(250)
+                } detail: {
+                    Host(editor: editor, desk: desk)
+                }
+            }
+        }
+        let setting = ColumnChanges.settingName, saved = UserDefaults.standard.string(forKey: setting)
+        defer { UserDefaults.standard.set(saved, forKey: setting) }
+        for extra: CGFloat in [0, 700] {
+            var changes = ColumnChanges()
+            let normal = RegisterColumnWidths(width: 850, showsAccount: false, columns: .outAndIn)
+            changes[normal.columns] = normal.dragging(.category, by: extra)
+            UserDefaults.standard.set(changes.rawValue, forKey: setting)
+
+            let desk = try Desk()
+            let window = KeyWindow(contentRect: .init(x: 0, y: 0, width: 1100, height: 400), styleMask: [.titled, .fullSizeContentView], backing: .buffered,
+                                   defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: Window(editor: desk.editor, desk: { desk.ledger }))
+            window.setContentSize(.init(width: 1100, height: 400))
+            func wait(_ seconds: Double = 0.3) { RunLoop.main.run(until: .now + seconds) }
+            wait(0.6)
+            func all<V: NSView>(_ kind: V.Type, in view: NSView) -> [V] { [view as? V].compactMap { $0 } + view.subviews.flatMap { all(kind, in: $0) } }
+            func handles(_ view: NSView) -> [NSView] { (String(describing: type(of: view)) == "Handle" ? [view] : []) + view.subviews.flatMap(handles) }
+            let root = try XCTUnwrap(window.contentView)
+            desk.editor.beginNew()
+            wait()
+            func boxes() -> [NSRect] { all(EntryField.Box.self, in: root).map { $0.convert($0.bounds, to: root) }.sorted { $0.minX < $1.minX } }
+            let list = try XCTUnwrap(all(EntryField.Box.self, in: root).first?.enclosingScrollView)
+            let sidebar = list.contentInsets.left
+            XCTAssertGreaterThan(sidebar, 200, "The list runs under the sidebar")
+            XCTAssertGreaterThanOrEqual(boxes().first?.minX ?? 0, sidebar, "A new row opens with its date in view")
+
+            func checkHeadings(_ edgeCount: Int) {
+                // Date to Inflow. The balance has an edge but no box.
+                let edges = handles(root).map { $0.convert($0.bounds, to: root).midX }.sorted().dropLast()
+                XCTAssertEqual(edges.count, edgeCount)
+                for (edge, box) in zip(edges.reversed(), boxes().reversed()) { XCTAssertEqual(edge, box.maxX + 8, accuracy: 8) }
+            }
+            checkHeadings(6)
+            guard extra > 0 else { continue }
+            list.contentView.scroll(to: .init(x: 300 - sidebar, y: 0))
+            list.reflectScrolledClipView(list.contentView)
+            wait()
+            checkHeadings(4)
+            window.contentView = nil
+        }
+    }
+
     func testScrollingSidewaysWithWideColumns() throws {
         let setting = ColumnChanges.settingName, saved = UserDefaults.standard.string(forKey: setting)
         defer { UserDefaults.standard.set(saved, forKey: setting) }

@@ -69,7 +69,7 @@ struct EntryField: NSViewRepresentable {
             // Tab can reach a box that is scrolled out of sight.
             // One wider than the window shows its start, where typing begins.
             var start = bounds
-            if let scroll = enclosingScrollView { start.size.width = min(start.width, scroll.contentSize.width - 60) }
+            if let scroll = enclosingScrollView { start.size.width = min(start.width, scroll.contentSize.width - scroll.contentInsets.left - scroll.contentInsets.right - 60) }
             scrollToVisible(start.insetBy(dx: -24, dy: 0))
             return currentEditor() != nil || window.makeFirstResponder(self)
         }
