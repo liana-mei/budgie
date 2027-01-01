@@ -166,12 +166,15 @@ struct EntryField: NSViewRepresentable {
 /// Lets the list take arrows, Return and Delete when no row is open.
 struct ListKeys: NSViewRepresentable {
     let focusRequest: Int?
+    /// Hands over a way to take the keys at once, so none are lost while a row closes.
+    var onReady: (@escaping @MainActor () -> Void) -> Void = { _ in }
     let onCommand: (RegisterEditor.Command) -> Bool
 
     func makeNSView(context: Context) -> Catcher { Catcher() }
 
     func updateNSView(_ catcher: Catcher, context: Context) {
         catcher.onCommand = onCommand
+        onReady { [weak catcher] in _ = catcher.map { $0.window?.makeFirstResponder($0) } }
         guard let focusRequest, focusRequest != catcher.done else { return }
         catcher.done = focusRequest
         DispatchQueue.main.async { [weak catcher] in _ = catcher.map { $0.window?.makeFirstResponder($0) } }

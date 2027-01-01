@@ -73,6 +73,7 @@ final class RegisterEditor: ObservableObject {
     /// Set between a failed undo or redo and the step back that makes it available again.
     private var isSteppingBack = false
     private var boxes: [EntryPlace: @MainActor (String) -> Bool] = [:]
+    private var listTakesKeys: @MainActor () -> Void = {}
     private var payees: [String] = []
     private var lastDate: CalendarDay?
     private var lastAccount: RecordID<Account>?
@@ -336,6 +337,8 @@ final class RegisterEditor: ObservableObject {
 
     func ready(_ place: EntryPlace, _ takeCursor: @escaping @MainActor (String) -> Bool) { boxes[place] = takeCursor }
 
+    func listReady(_ takeKeys: @escaping @MainActor () -> Void) { listTakesKeys = takeKeys }
+
     /// The person clicked into a box.
     func focused(_ place: EntryPlace) {
         guard draft != nil, focus.place != place else { return }
@@ -347,7 +350,10 @@ final class RegisterEditor: ObservableObject {
         focus = Focus(place: place, request: focus.request + 1)
         // At once if the box is on screen. Otherwise it takes the cursor when it appears.
         if let place { _ = boxes[place]?(text(at: place)) }
-        if let place { refreshSuggestions(at: place) } else { suggest([]) }
+        if let place { refreshSuggestions(at: place) } else {
+            suggest([])
+            listTakesKeys()
+        }
     }
 
     func command(_ command: Command, at place: EntryPlace) -> Bool {

@@ -107,7 +107,7 @@ struct RegisterScreen: View {
             .onChange(of: editor.selected) { if editor.target == nil, let id = editor.selected { scroll.scrollTo(id) } }
         }
         .background {
-            ListKeys(focusRequest: editor.focus.place == nil && editor.focus.request > 0 ? editor.focus.request : nil) {
+            ListKeys(focusRequest: editor.focus.place == nil && editor.focus.request > 0 ? editor.focus.request : nil, onReady: editor.listReady) {
                 editor.listCommand($0, rows: rows)
             }
         }
