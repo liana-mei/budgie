@@ -250,8 +250,8 @@ Here that is 2,000 + 140 − 50 + 50 + 50 = 2,190. These formulas also held acro
 
 - **Future months** can be assigned now. Expected income isn't counted until it arrives.
 - **Past months** can be edited. Changes carry forward, and the app previews what would move before you confirm.
-- **Start:** the budget begins on the day its ledger is created, so its first month can be a partial one. The cash in budget accounts before that day becomes Ready to Assign. Earlier transactions are categorized like any others, by rules, history, the local model and bulk edits, and they feed the spending, income and net worth charts. They have no assigned amounts or overspending.
-- **Reset Budget,** a button in Settings, starts the budget again from today. It clears every assigned amount and all overspending, and the cash you have becomes Ready to Assign. Transactions and their categories stay as they are.
+- **Start month:** the budget begins in the month its ledger is created, and the whole month counts. Anything already spent that month shows as overspent until money is assigned to it. The cash in budget accounts before that month becomes Ready to Assign. Earlier transactions are categorized like any others, by rules, history, the local model and bulk edits, and they feed the spending, income and net worth charts. They have no assigned amounts or overspending.
+- **Reset Budget,** a button in Settings, starts the budget again from the current month, by the same rules. It clears every assigned amount, and what was left over or overspent in earlier months. Transactions and their categories stay as they are.
 - **Every category can hold money,** whatever it is nested in. One with others inside it also shows the total for all of them.
 - **Uncategorized spending** has its own row, which shows as overspent until it is given a category. Money can't be assigned to it.
 

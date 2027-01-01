@@ -44,8 +44,8 @@ Update this file in the same pull request as the work. The spec says what each s
 - Themes are in `Screens/Themes.swift`. `madeReadable()` strengthens any color that is too faint, so the colors on screen can differ slightly from the ones written there. Sizes that hold text go through `theme.scaled`.
 - Your own themes are in `Screens/OwnThemes.swift`, and `ThemeEditor` is the only thing that saves them. The list of fonts is only put together when its dropdown is opened.
 - Hover notes are small windows the app places itself. The Mac's popover opened far from the icon.
-- `Ledger.budget(through:)` in `Core/Budget.swift` works out every month from the start of the budget. Nothing it returns is saved. Only the assigned amounts and the first day are.
-- The store starts the budget with the first change it saves. A ledger from before version 6 of the database gets the day of its next change, so until then it has no budget to show.
+- `Ledger.budget(through:)` in `Core/Budget.swift` works out every month from the start of the budget. Nothing it returns is saved. Only the assigned amounts and the first month are.
+- The store starts the budget with the first change it saves. A ledger from before version 6 of the database starts in the month of its next change, so until then it has no budget to show.
 - Resetting the budget sets amounts to zero instead of removing them, because saving never removes a record. It can't be undone yet. Add that with its button.
 - Uncategorized money coming in stays in the Uncategorized row, where it can hide uncategorized spending. The Budget screen should make that clear.
 - The sidebar is laid out by `SidebarLayout`, not the Mac's split view, which floats it in a panel with a gap around it. The register no longer runs under it in the app, but one of its tests still covers that.

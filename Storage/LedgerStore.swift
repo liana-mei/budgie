@@ -127,11 +127,13 @@ public final class LedgerStore {
         backUpIfNeeded()
         var new = ledger
         // The budget starts with the first thing saved, or the first after an upgrade from before there was one.
-        func startBudget() { if new.budgetStart == nil { new.resetBudget(on: today()) } }
+        func startBudget() { if new.budgetStart == nil { new.resetBudget(from: BudgetMonth(today())) } }
         startBudget()
         let before = new
         try work(&new)
         guard new != before else { return }
+        // A budget that has started can't be lost, or it would quietly start again from today.
+        guard ledger.budgetStart == nil || new.budgetStart != nil else { throw StorageError.cannotSave }
         startBudget()
         // Saving only adds and updates, so a record dropped here would come back the next time the app opens.
         guard ledger.accounts.keys.allSatisfy({ new.accounts[$0] != nil }),

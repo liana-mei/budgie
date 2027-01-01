@@ -181,10 +181,20 @@ final class LedgerStoreTests: XCTestCase {
         try store.change { _ in }
         XCTAssertNil(store.ledger.budgetStart, "Nothing was saved")
         try store.change { try $0.add(Account(name: "Fake Card", kind: .creditCard)) }
-        XCTAssertEqual(store.ledger.budgetStart, day)
+        XCTAssertEqual(store.ledger.budgetStart, BudgetMonth("2001-01"))
         day = CalendarDay("2001-02-05")!
         try store.change { try $0.add(BudgetCategory(name: "Fake Food")) }
-        XCTAssertEqual(store.ledger.budgetStart?.text, "2001-01-31", "It doesn't move")
+        XCTAssertEqual(store.ledger.budgetStart?.text, "2001-01", "It doesn't move")
+    }
+
+    func testTheStartOfTheBudgetCannotBeLost() throws {
+        let store = try open(), card = Account(name: "Fake Card", kind: .creditCard)
+        try store.change { try $0.add(card) }
+        let before = store.ledger
+        XCTAssertThrowsError(try store.change { $0 = try Ledger(accounts: [card], categories: [BudgetCategory(name: "Fake Food")], transactions: []) }) {
+            XCTAssertEqual($0 as? StorageError, .cannotSave)
+        }
+        XCTAssertTrue(store.ledger == before)
     }
 
     func testUpgradingFromBeforeThereWasABudget() throws {
@@ -196,9 +206,9 @@ final class LedgerStoreTests: XCTestCase {
             try store.change { try $0.assign(Money(cents: 700), to: slot) }
         }
         let ledger = try open().ledger
-        XCTAssertEqual(ledger.budgetStart, day)
+        XCTAssertEqual(ledger.budgetStart, BudgetMonth(day))
         XCTAssertEqual(ledger.assigned.values.map(\.cents), [700])
-        XCTAssertEqual(ledger.budget(through: BudgetMonth(day)).last?.categories[.init(category)]?.available.cents, 700)
+        XCTAssertEqual(ledger.budget(through: BudgetMonth(day)).last?.categories[.init(category)]?.available.cents, 695, "What was already spent that month counts")
     }
 
     func testBudgetChangesAreSaved() throws {
@@ -215,7 +225,7 @@ final class LedgerStoreTests: XCTestCase {
         XCTAssertTrue(try open().ledger == expected)
         do {
             let store = try open()
-            try store.change { $0.resetBudget(on: self.day) }
+            try store.change { $0.resetBudget(from: BudgetMonth("2001-06")!) }
             expected = store.ledger
         }
         XCTAssertTrue(try open().ledger == expected)

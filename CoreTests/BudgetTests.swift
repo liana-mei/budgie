@@ -18,7 +18,7 @@ final class BudgetTests: XCTestCase {
         ledger = Ledger()
         for account in [checking, visa, amex, brokerage] { try ledger.add(account) }
         for category in [salary, groceries, dining, investing] { try ledger.add(category) }
-        ledger.resetBudget(on: CalendarDay("2001-01-01")!)
+        ledger.resetBudget(from: january)
     }
 
     private func usd(_ dollars: Int) -> Money { Money(cents: dollars * 100) }
@@ -169,26 +169,26 @@ final class BudgetTests: XCTestCase {
 
     // MARK: When it starts, and other months
 
-    func testOnlyTheCashFromBeforeTheStartCounts() throws {
+    func testStartingAgainCountsTheWholeMonth() throws {
         try enter(checking, salary, -1000, "2001-01-05")
-        try enter(checking, groceries, 300, "2001-01-19")
-        try enter(visa, dining, 50, "2001-01-19")
-        try enter(checking, groceries, 20, "2001-01-20")
+        try enter(checking, dining, 200, "2001-01-31")
+        try enter(visa, dining, 50, "2001-01-31")
+        try enter(checking, groceries, 300, "2001-02-01")
         try assign(500, groceries)
         try assign(40, groceries, march)
         let before = ledger.transactions
 
-        ledger.resetBudget(on: CalendarDay("2001-01-20")!)
+        ledger.resetBudget(from: february)
         XCTAssertEqual(ledger.transactions, before)
         XCTAssertEqual(Set(ledger.assigned.values), [.zero])
-        let now = try budget(january)
-        XCTAssertEqual(now.readyToAssign, usd(700))
-        XCTAssertEqual(now.leftToAssign, usd(700))
+        let now = try budget(february)
+        XCTAssertEqual(now.readyToAssign, usd(800), "The cash from before the month")
+        XCTAssertEqual(now.leftToAssign, usd(800))
         XCTAssertEqual(now.income, .zero)
-        XCTAssertEqual(now.categories[groceries.id]?.spent, usd(20), "Only from that day on")
-        XCTAssertEqual(now.categories[dining.id]?.available, .zero)
+        XCTAssertEqual(now.categories[groceries.id]?.available, usd(-300), "Overspent until money is assigned")
+        XCTAssertEqual(now.categories[dining.id]?.available, .zero, "January is history")
         XCTAssertEqual(now.shortfall(of: visa.id), usd(50), "Still owed")
-        XCTAssertEqual(ledger.budget(through: BudgetMonth("2000-12")!), [])
+        XCTAssertEqual(ledger.budget(through: january), [])
         XCTAssertEqual(Ledger().budget(through: january), [])
     }
 
@@ -281,8 +281,8 @@ final class BudgetTests: XCTestCase {
                     try ledger.setDeleted(true, ledger.transactions.keys.min { $0.uuid.uuidString < $1.uuid.uuidString }!)
                 }
             }
-            ledger.resetBudget(on: day())
-            let start = BudgetMonth(ledger.budgetStart!).number, last = BudgetMonth("2001-12")!
+            ledger.resetBudget(from: BudgetMonth(day()))
+            let start = ledger.budgetStart!.number, last = BudgetMonth("2001-12")!
             for _ in 0..<40 {
                 let target: BudgetSlot.Target = Bool.random(using: &random) ? .category(own[.random(in: 1...4, using: &random)].id) : .card(accounts[.random(in: 2...4, using: &random)].id)
                 try ledger.assign(cents(-5_000...30_000), to: BudgetSlot(target, BudgetMonth(number: .random(in: start...last.number, using: &random))))

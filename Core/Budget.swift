@@ -49,14 +49,14 @@ private struct BudgetActivity {
 extension Ledger {
     /// Every month from the start of the budget to `last`, in order. Empty if the budget hasn't started by then.
     public func budget(through last: BudgetMonth) -> [BudgetSummary] {
-        guard let start = budgetStart, BudgetMonth(start) <= last else { return [] }
+        guard let start = budgetStart, start <= last else { return [] }
         var ready = Money.zero
         var owed = accounts.filter { $0.value.kind.group == .credit }.mapValues { _ in Money.zero }
         var months: [BudgetMonth: BudgetActivity] = [:]
         let pending = pendingTransactions
         for entry in transactions.values where !entry.isDeleted && !pending.contains(entry.id) {
-            if entry.date >= start {
-                let month = BudgetMonth(entry.date)
+            let month = BudgetMonth(entry.date)
+            if month >= start {
                 if month <= last { record(entry, in: &months[month, default: .init()]) }
                 continue
             }
@@ -71,12 +71,12 @@ extension Ledger {
             }
         }
 
-        let assigned = Dictionary(grouping: self.assigned.filter { $0.key.month >= BudgetMonth(start) }) { $0.key.month }
+        let assigned = Dictionary(grouping: self.assigned.filter { $0.key.month >= start }) { $0.key.month }
             .mapValues { Dictionary(uniqueKeysWithValues: $0.map { ($0.key.target, $0.value) }) }
         var later = assigned.values.flatMap(\.values).total()
         let holding = categories.values.filter { $0.kind == .spending || $0.kind == .uncategorized }.map(\.id)
         var all: [BudgetSummary] = []
-        for month in (BudgetMonth(start).number...last.number).map(BudgetMonth.init(number:)) {
+        for month in (start.number...last.number).map(BudgetMonth.init(number:)) {
             let activity = months[month] ?? .init(), assigned = assigned[month] ?? [:], before = all.last
             var setAside = activity.setAside
             var rows: [RecordID<BudgetCategory>: BudgetRow] = [:]

@@ -73,7 +73,7 @@ enum Schema {
         ALTER TABLE bankRows ADD COLUMN name TEXT;
         """,
         // An assignment's ID is made from its category or card and its month, so two devices that fill in the same one
-        // share a record. It names a category or an account, never both.
+        // share a record. It names a category or an account, never both. `start` is the first day of the budget's first month.
         """
         CREATE TABLE assignments (
             id TEXT PRIMARY KEY NOT NULL,
@@ -182,7 +182,7 @@ enum Schema {
             ])
         }
         if let start = new.budgetStart, start != old.budgetStart {
-            try database.rows("INSERT OR REPLACE INTO budget (id, start) VALUES (?, ?)", [.text(budgetID), .text(start.text)])
+            try database.rows("INSERT OR REPLACE INTO budget (id, start) VALUES (?, ?)", [.text(budgetID), .text(start.firstDay.text)])
         }
     }
 
@@ -274,9 +274,9 @@ enum Schema {
             guard row[0].text == id(of: slot) else { throw .damaged }
             assigned[slot] = Money(cents: cents)
         }
-        var start: CalendarDay?
+        var start: BudgetMonth?
         if let row = try database.rows("SELECT start FROM budget WHERE id = ?", [.text(budgetID)]).first {
-            start = row[0].text.flatMap { CalendarDay($0) }
+            start = row[0].text.flatMap { CalendarDay($0) }.map { BudgetMonth($0) }
             guard start != nil else { throw .damaged }
         }
         do {

@@ -111,7 +111,7 @@ struct FakeDataGenerator: Sendable {
                                      to: ledger.balance(of: brokerage, through: date) + drift, on: date)
         }
 
-        ledger.resetBudget(on: Self.day(1, 1))
+        ledger.resetBudget(from: BudgetMonth(Self.day(1, 1)))
         for month in 1...12 {
             for (name, cents) in Self.budget {
                 try ledger.assign(Money(cents: cents), to: BudgetSlot(.category(category(name)), BudgetMonth(Self.day(month, 1))))

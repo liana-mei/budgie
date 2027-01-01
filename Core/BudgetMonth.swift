@@ -13,8 +13,10 @@ public struct BudgetMonth: Hashable, Comparable, Sendable {
         self.init(first)
     }
 
+    public var firstDay: CalendarDay { CalendarDay(year: number / 12, month: number % 12 + 1, day: 1)! }
+
     /// The same form it reads.
-    public var text: String { String(CalendarDay(year: number / 12, month: number % 12 + 1, day: 1)!.text.prefix(7)) }
+    public var text: String { String(firstDay.text.prefix(7)) }
 
     public static func < (a: BudgetMonth, b: BudgetMonth) -> Bool { a.number < b.number }
 }

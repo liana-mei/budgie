@@ -13,8 +13,8 @@ public struct Ledger: Equatable, Sendable, Redacted {
     public private(set) var bankLayouts: [RecordID<Account>: BankLayout] = [:]
     /// The secret behind the IDs of bank rows. It never changes once set, or old rows wouldn't be recognised.
     public private(set) var importKey: Data?
-    /// The budget's first day. What happened before it is history. Nil until something is saved.
-    public private(set) var budgetStart: CalendarDay?
+    /// The budget's first month. What happened before it is history. Nil until something is saved.
+    public private(set) var budgetStart: BudgetMonth?
     /// The money given to each category and card each month. The rest of the budget is worked out from this.
     public private(set) var assigned: [BudgetSlot: Money] = [:]
 
@@ -25,7 +25,7 @@ public struct Ledger: Equatable, Sendable, Redacted {
     /// Rebuilds a saved ledger, checking every rule again. Built-in categories are added, not passed in.
     public init(accounts: [Account], categories: [BudgetCategory], transactions: [LedgerTransaction], bankRows: [BankRow] = [],
                 importedFiles: [ImportedFile] = [], bankLayouts: [RecordID<Account>: BankLayout] = [:], importKey: Data? = nil,
-                budgetStart: CalendarDay? = nil, assigned: [BudgetSlot: Money] = [:]) throws(LedgerError) {
+                budgetStart: BudgetMonth? = nil, assigned: [BudgetSlot: Money] = [:]) throws(LedgerError) {
         self.init()
         for account in accounts { try add(account) }
         // All of them first, because one can be listed before the category it is inside.
@@ -167,15 +167,16 @@ public struct Ledger: Equatable, Sendable, Redacted {
     /// Sets how much a category or card gets in a month. Less than nothing takes back money carried into it.
     public mutating func assign(_ amount: Money, to slot: BudgetSlot) throws(LedgerError) {
         try check(slot.target, amount)
-        guard let budgetStart, slot.month >= BudgetMonth(budgetStart) else { throw .beforeBudget }
+        guard let budgetStart, slot.month >= budgetStart else { throw .beforeBudget }
         guard amount != .zero || assigned[slot] != nil else { return }
         assigned[slot] = amount
     }
 
-    /// Starts the budget, or starts it again. The cash held before this day becomes Ready to Assign.
+    /// Starts the budget, or starts it again. The cash held before this month becomes Ready to Assign, and everything in
+    /// the month counts, even what was spent before today.
     /// Amounts are set to zero, not removed, so another device can't bring one back.
-    public mutating func resetBudget(on day: CalendarDay) {
-        budgetStart = day
+    public mutating func resetBudget(from month: BudgetMonth) {
+        budgetStart = month
         assigned = assigned.mapValues { _ in .zero }
     }
 
