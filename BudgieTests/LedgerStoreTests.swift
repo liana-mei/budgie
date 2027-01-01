@@ -170,6 +170,7 @@ final class LedgerStoreTests: XCTestCase {
         let store = try open()
         XCTAssertEqual(store.ledger.bankRows[.init(row)]?.name, "SQ *FAKE CUP")
         XCTAssertNil(store.ledger.bankRows[.init(row)]?.file)
+        XCTAssertEqual(store.ledger.toReview, [.init(entry)], "Nobody has looked at it")
         try store.change { try $0.apply(PayeeCleanup($0)) }
         XCTAssertEqual(store.ledger.transactions[.init(entry)]?.payee, "Fake Cup")
         XCTAssertEqual(store.ledger.bankRows[.init(row)]?.name, "Fake Cup")

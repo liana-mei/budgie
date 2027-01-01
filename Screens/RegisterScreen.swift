@@ -1,3 +1,4 @@
+import AppKit
 import BudgieCore
 import BudgieStorage
 import SwiftUI
@@ -48,6 +49,8 @@ struct RegisterScreen: View {
     /// From every row, not just the ones found by a search, so searching doesn't move the columns.
     let longest: LongestAmounts
     let ledger: Ledger
+    /// What each transaction could be joined to.
+    let matches: [RecordID<LedgerTransaction>: [MatchChoice]]
     var arrival: Arrival?
     let search: String
 
@@ -65,7 +68,7 @@ struct RegisterScreen: View {
                                  ledgerUndo: nil, add: editor.addCategory, cancel: editor.closeNewCategory)
             } else if let source {
                 Divider()
-                SourcePanel(source: source, close: editor.closeSource)
+                SourcePanel(source: source, separate: { editor.separate(source.id, only: $0) }, close: editor.closeSource)
             }
         }
         .background(theme.page)
@@ -112,12 +115,13 @@ struct RegisterScreen: View {
                     if editor.target == .new {
                         entry(widths, visible.width).id(Self.newRow)
                     }
-                    ForEach(rows) { row in
-                        if editor.target == .row(row.id) {
-                            entry(widths, visible.width)
-                        } else {
-                            finished(row, widths)
+                    if balance == nil, rows.contains(where: { $0.isPending || $0.isToReview }) {
+                        ForEach(RegisterSection.all(rows), id: \.section) { section, rows in
+                            SectionHeading(section: section, count: rows.count, picked: picked.count) { approve(picked.count > 1 ? picked : Set(rows.map(\.id))) }
+                            lines(rows, widths, visible.width)
                         }
+                    } else {
+                        lines(rows, widths, visible.width)
                     }
                 }
                 .frame(width: max(visible.width, widths.total))
@@ -162,13 +166,31 @@ struct RegisterScreen: View {
         }
     }
 
+    @ViewBuilder private func lines(_ rows: [RegisterRow], _ widths: RegisterColumnWidths, _ visible: CGFloat) -> some View {
+        ForEach(rows) { row in
+            if editor.target == .row(row.id) {
+                entry(widths, visible)
+            } else {
+                finished(row, widths)
+            }
+        }
+    }
+
+    /// Left out if a search has hidden them since.
+    private var picked: Set<RegisterRow.ID> {
+        editor.picked.isEmpty ? [] : editor.picked.intersection(rows.lazy.filter(\.isToReview).map(\.id))
+    }
+
+    private func approve(_ ids: Set<RegisterRow.ID>) { editor.approve(ids, in: rows) }
+
     private func entry(_ widths: RegisterColumnWidths, _ visible: CGFloat) -> some View {
         EntryRow(editor: editor, scrolled: scrolled, visible: visible, widths: widths, columns: columns, ledger: ledger)
     }
 
     private func finished(_ row: RegisterRow, _ widths: RegisterColumnWidths) -> some View {
         let isHidden = arrival?.hides(row) ?? false
-        let isMarked = row.id == editor.selected || arrival?.marks(row) == true
+        let isSelected = row.id == editor.selected || editor.picked.contains(row.id)
+        let isMarked = isSelected || arrival?.marks(row) == true
         return HStack(spacing: RegisterColumnWidths.gap) {
             cell(dates.text(row.date), widths[.date])
             if widths.shows(.account) { cell(row.account, widths[.account]) }
@@ -209,14 +231,38 @@ struct RegisterScreen: View {
         .geometryGroup()
         .contentShape(.rect)
         .onTapGesture(count: 2) { editor.beginEditing(row.id) }
-        .simultaneousGesture(TapGesture().onEnded { editor.select(row.id) })
+        .simultaneousGesture(TapGesture().onEnded {
+            let keys = NSEvent.modifierFlags
+            if keys.contains(.command) || keys.contains(.shift) { editor.pick(row.id, in: rows, isRange: keys.contains(.shift)) } else { editor.select(row.id) }
+        })
+        // Outside what selects the row, because an approved row moves away.
+        .overlay(alignment: .leading) {
+            if row.isToReview && !isHidden {
+                Button("Approve", systemImage: "checkmark.circle") { approve([row.id]) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .font(theme.body)
+                    .foregroundStyle(theme.accent)
+                    .imageScale(.small)
+                    .frame(width: RegisterColumnWidths.margin - 2)
+                    .contentShape(.rect)
+                    .help("Approve")
+            }
+        }
         .contextMenu {
+            if row.isToReview {
+                let isPicked = picked.count > 1 && picked.contains(row.id)
+                Button(isPicked ? "Approve \(picked.count)" : "Approve") { approve(isPicked ? picked : [row.id]) }
+            }
+            if let choices = matches[row.id.transaction] { Menu("Match") { MatchButtons(editor: editor, choices: choices) } }
+            if row.isMatched { Button("Separate") { editor.separate(row.id.transaction) } }
+            if row.isToReview || row.isMatched || matches[row.id.transaction] != nil { Divider() }
             Button("Edit") { editor.beginEditing(row.id) }
             Button("Show Source") { editor.showSource(of: row.id) }
             Button("Delete") { editor.delete(row.id) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(row.id == editor.selected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityAction(named: "Edit") { editor.beginEditing(row.id) }
         .accessibilityAction(named: "Show Source") { editor.showSource(of: row.id) }
         .accessibilityAction(named: "Delete") { editor.delete(row.id) }
@@ -227,7 +273,22 @@ struct RegisterScreen: View {
             if row.isPending {
                 Image(systemName: "clock").font(theme.ledger).foregroundStyle(theme.quiet).accessibilityLabel("Pending")
             }
-            plain(row.payee)
+            let choices = matches[row.id.transaction] ?? []
+            if MatchTag.isNeeded(row, choices) {
+                // The whole label if there is room beside the payee.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        plain(row.payee).fixedSize()
+                        MatchTag(editor: editor, row: row, choices: choices, isShort: false)
+                    }
+                    HStack(spacing: 6) {
+                        plain(row.payee)
+                        MatchTag(editor: editor, row: row, choices: choices, isShort: true)
+                    }
+                }
+            } else {
+                plain(row.payee)
+            }
         }
         .help(row.isPending ? "Pending, so it isn't in the balance yet. \(row.payee)" : row.payee)
         .frame(width: width, alignment: .leading)

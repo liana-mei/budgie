@@ -69,7 +69,7 @@ struct ImportForm: Identifiable, Redacted {
     /// What will happen, such as "12 new, 1 pending, 30 already imported".
     var summary: String {
         guard let plan else { return "" }
-        let parts: [(BankImport.Outcome, String)] = [(.new, "new"), (.settles, "no longer pending"), (.pending, "pending"),
+        let parts: [(BankImport.Outcome, String)] = [(.new, "new"), (.same, "already entered"), (.transfer, "matched as transfers"), (.settles, "no longer pending"), (.pending, "pending"),
                                                       (.alreadyImported, "already imported"), (.unreadable, "left out")]
         return parts.map { (plan.count($0.0), $0.1) }.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: ", ")
     }
@@ -105,6 +105,8 @@ extension BankImport.Outcome {
         case .new: "New"
         case .pending: "Pending"
         case .settles: "No longer pending"
+        case .same: "Already entered"
+        case .transfer: "Transfer"
         case .alreadyImported: "Already imported"
         case .unreadable: "Left out"
         }

@@ -87,6 +87,12 @@ enum Schema {
             start TEXT NOT NULL
         ) STRICT;
         """,
+        // Everything imported before this counts as not reviewed. `joinedFrom` is the transaction a row goes back to if it is separated.
+        """
+        ALTER TABLE bankRows ADD COLUMN isReviewed INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE bankRows ADD COLUMN joinedFrom TEXT;
+        ALTER TABLE bankRows ADD COLUMN joinedAs TEXT;
+        """,
     ]
 
     private static let tables = ["accounts", "categories", "transactions", "bankRows", "importedFiles", "bankLayouts", "secrets", "assignments", "budget"]
@@ -160,12 +166,13 @@ enum Schema {
         }
         for row in new.bankRows.values where old.bankRows[row.id] != row {
             try database.rows("""
-                INSERT OR REPLACE INTO bankRows (id, account, entry, date, payee, cents, isPending, contents, importedAt, isUndone, file, name)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT OR REPLACE INTO bankRows (id, account, entry, date, payee, cents, isPending, contents, importedAt, isUndone, file, name, isReviewed, joinedFrom, joinedAs)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, [
                 .text(row.id.uuid.uuidString), .text(row.account.uuid.uuidString), .text(row.transaction.uuid.uuidString), .text(row.date.text),
                 .text(row.payee), .integer(row.amount.cents), .flag(row.isPending), .text(try json(row.cells)), try milliseconds(row.importedAt),
                 .flag(row.isUndone), row.file.map { .text($0.uuid.uuidString) } ?? .null, .text(row.name),
+                .flag(row.isReviewed), row.joined.map { .text($0.from.uuid.uuidString) } ?? .null, row.joined.map { .text($0.kind.rawValue) } ?? .null,
             ])
         }
         for (account, layout) in new.bankLayouts where old.bankLayouts[account] != layout {
@@ -239,15 +246,23 @@ enum Schema {
             files.append(ImportedFile(id: .init(id), name: name, headings: try read([String].self, headings)))
         }
         var bankRows: [BankRow] = []
-        for row in try database.rows("SELECT id, account, entry, date, payee, cents, isPending, contents, importedAt, isUndone, file, name FROM bankRows") {
+        for row in try database.rows("""
+            SELECT id, account, entry, date, payee, cents, isPending, contents, importedAt, isUndone, file, name, isReviewed, joinedFrom, joinedAs FROM bankRows
+            """) {
             guard let id = row[0].uuid, let account = row[1].uuid, let entry = row[2].uuid, let date = row[3].text.flatMap({ CalendarDay($0) }),
                   let payee = row[4].text, let cents = row[5].integer, let isPending = row[6].flag, let contents = row[7].text,
-                  let importedAt = row[8].integer, let isUndone = row[9].flag else { throw .damaged }
+                  let importedAt = row[8].integer, let isUndone = row[9].flag, let isReviewed = row[12].flag else { throw .damaged }
             let file = row[10].uuid, name = row[11].text
             guard file != nil || row[10] == .null, name != nil || row[11] == .null else { throw .damaged }
+            var joined: BankRow.Joined?
+            if row[13] != .null || row[14] != .null {
+                guard let from = row[13].uuid, let kind = row[14].text.flatMap(Match.Kind.init) else { throw .damaged }
+                joined = .init(from: .init(from), kind: kind)
+            }
             bankRows.append(BankRow(id: .init(id), account: .init(account), transaction: .init(entry), date: date, payee: payee,
                                     amount: Money(cents: cents), isPending: isPending, cells: try read([String].self, contents),
-                                    name: name, file: file.map { .init($0) }, importedAt: Date(timeIntervalSince1970: Double(importedAt) / 1000), isUndone: isUndone))
+                                    name: name, file: file.map { .init($0) }, importedAt: Date(timeIntervalSince1970: Double(importedAt) / 1000), isUndone: isUndone,
+                                    isReviewed: isReviewed, joined: joined))
         }
         var layouts: [RecordID<Account>: BankLayout] = [:]
         for row in try database.rows("SELECT id, layout FROM bankLayouts") {

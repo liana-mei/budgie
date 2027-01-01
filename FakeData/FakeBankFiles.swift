@@ -14,6 +14,8 @@ enum FakeBankFiles {
             ("Fake Checking 2.csv", checking(moved(checkingRows.suffix(6)))),
             ("Fake Card 1.csv", card(moved(cardRows + cardPending))),
             ("Fake Card 2.csv", card(moved(cardRows + cardSettled))),
+            ("Fake Checking 3.csv", checking(moved(checkingRows.suffix(2) + checkingPayment))),
+            ("Fake Card 3.csv", card(moved(cardPayment + cardTip))),
         ]
     }
 
@@ -50,6 +52,11 @@ enum FakeBankFiles {
         ("2001-12-30", "Fake Hotel Springfield", -14_200, false),
         ("2001-12-31", "Fake Transit", -275, false),
     ]
+
+    /// The two sides of one payment, and the noodle bar with a tip added.
+    private static let checkingPayment: [Row] = [("2001-12-28", "FAKE CARD AUTOPAY", -15_000, false)]
+    private static let cardPayment: [Row] = [("2001-12-30", "Fake Payment Thank You", 15_000, false)]
+    private static let cardTip: [Row] = [("2001-12-31", "Fake Noodle Bar", -2_800, false)]
 
     /// One amount column, with spending as a minus.
     private static func checking(_ rows: some Sequence<Row>) -> String {

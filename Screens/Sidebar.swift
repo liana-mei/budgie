@@ -26,6 +26,8 @@ struct Sidebar: View {
     @Environment(\.theme) private var theme
     let groups: [AccountGroup]
     let netWorth: Money
+    /// How many transactions are waiting to be approved.
+    let reviewCount: Int
     @Binding var screen: Screen
     let addAccount: () -> Void
     let editAccount: (RecordID<Account>) -> Void
@@ -43,7 +45,7 @@ struct Sidebar: View {
     private var list: some View {
         List(selection: selection) {
             place("Budget", "envelope", .budget)
-            place("All Transactions", "list.bullet", .allTransactions)
+            place("All Transactions", "list.bullet", .allTransactions, count: reviewCount)
             Divider().selectionDisabled()
             line("Net worth", netWorth).selectionDisabled()
             ForEach(groups) { group in
@@ -76,12 +78,23 @@ struct Sidebar: View {
         }
     }
 
-    private func place(_ name: String, _ symbol: String, _ place: Screen) -> some View {
-        Label(name, systemImage: symbol)
-            .font(theme.navigation)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background { highlight(place) }
-            .tag(place)
+    private func place(_ name: String, _ symbol: String, _ place: Screen, count: Int = 0) -> some View {
+        HStack {
+            Label(name, systemImage: symbol)
+            Spacer()
+            if count > 0 {
+                Text("\(count)")
+                    .foregroundStyle(theme.accent)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 1)
+                    .background { Capsule().fill(theme.banner) }
+                    .accessibilityLabel("\(count) to review")
+            }
+        }
+        .font(theme.navigation)
+        .accessibilityElement(children: .combine)
+        .background { highlight(place) }
+        .tag(place)
     }
 
     /// The list can clear its selection, but some screen is always showing.

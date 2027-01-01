@@ -13,7 +13,7 @@ final class BankImportTests: XCTestCase {
     override func setUpWithError() throws { ledger = try Ledger(accounts: [card, checking], categories: [food], transactions: []) }
 
     /// The same text always gives the same ID, as the real one does. The real one is secret too, and is tested with saving.
-    private static func id(_ text: String) -> UUID {
+    static func id(_ text: String) -> UUID {
         var hash: (UInt64, UInt64) = (14_695_981_039_346_656_037, 1_099_511_628_211)
         for byte in text.utf8 {
             hash.0 = (hash.0 ^ UInt64(byte)) &* 1_099_511_628_211

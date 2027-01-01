@@ -50,6 +50,8 @@ final class RegisterEditor: ObservableObject {
     @Published private(set) var highlighted: Int?
     @Published private(set) var problem: String?
     @Published private(set) var selected: RegisterRow.ID?
+    /// Several rows to approve together. Empty when only one is selected.
+    @Published private(set) var picked: Set<RegisterRow.ID> = []
     @Published var newCategory: NewCategory? {
         didSet { if newCategory != nil { closeSource() } }
     }
@@ -180,9 +182,23 @@ final class RegisterEditor: ObservableObject {
 
     func select(_ id: RegisterRow.ID?) {
         selected = id
+        picked = []
         // The panel can cover the column that opens it, so it follows the selection.
         if shownSource != nil { shownSource = id?.transaction }
         if target == nil { move(to: nil) }
+    }
+
+    /// Command-click adds or removes one row, and Shift-click takes everything from the selected one to this one.
+    /// Only rows to review can be picked together.
+    func pick(_ id: RegisterRow.ID, in rows: [RegisterRow], isRange: Bool) {
+        let waiting = rows.filter(\.isToReview).map(\.id)
+        guard let end = waiting.firstIndex(of: id), let selected, let start = waiting.firstIndex(of: selected) else { return select(id) }
+        var new = picked.isEmpty ? [selected] : picked
+        if isRange { new = Set(waiting[min(start, end)...max(start, end)]) } else if new.contains(id) { new.remove(id) } else { new.insert(id) }
+        if new.count > 1 {
+            picked = new
+            if !new.contains(selected) { self.selected = waiting.first(where: new.contains) }
+        } else { select(new.first) }
     }
 
     func showSource(of id: RegisterRow.ID) {
@@ -212,6 +228,54 @@ final class RegisterEditor: ObservableObject {
         return true
     }
 
+    // MARK: Reviewing
+
+    /// The next row to review is selected afterwards, where they have a section of their own.
+    func approve(_ ids: Set<RegisterRow.ID>, in rows: [RegisterRow]) {
+        let entries = Set(ids.map(\.transaction))
+        guard closeRow(ifIn: entries) else { return }
+        let change = ledger().approving(entries)
+        guard !change.isEmpty, attempt(entries.count == 1 ? "Approve Transaction" : "Approve Transactions", [change]) else { return }
+        guard showsAccount, let selected, entries.contains(selected.transaction) else { return picked = [] }
+        let waiting = rows.filter(\.isToReview), index = waiting.firstIndex { $0.id == selected } ?? 0
+        let isLeft = { (row: RegisterRow) in !entries.contains(row.id.transaction) }
+        select((waiting[index...].first(where: isLeft) ?? waiting.last(where: isLeft))?.id)
+    }
+
+    func join(_ match: Match) {
+        guard closeRow(ifIn: [match.kept, match.absorbed]) else { return }
+        do {
+            let change = try ledger().joining(match)
+            guard attempt("Match Transactions", [change]) else { return }
+        } catch { return report(Self.message(error)) }
+        // The other one is gone.
+        if let account = ledger().transactions[match.kept]?.lines.lazy.compactMap(\.account).first { select(.init(transaction: match.kept, account: account)) }
+    }
+
+    /// Everything that was joined to it, or only what came with one of the bank's rows.
+    func separate(_ id: RecordID<LedgerTransaction>, only row: RecordID<BankRow>? = nil) {
+        guard closeRow(ifIn: [id]) else { return }
+        do {
+            let changes = try row.map { [try ledger().separating($0)] } ?? ledger().separating(everythingIn: id)
+            if !changes.isEmpty { _ = attempt("Separate Transactions", changes) }
+        } catch { report(Self.message(error)) }
+    }
+
+    private func closeRow(ifIn entries: Set<RecordID<LedgerTransaction>>) -> Bool {
+        if case .row(let open) = target, entries.contains(open.transaction) { return leave() }
+        return true
+    }
+
+    private func attempt(_ name: String, _ changes: [ReviewChange]) -> Bool {
+        do {
+            try apply(name, { for change in changes { try $0.apply(change) } }, undo: { for change in changes.reversed() { try $0.undo(change) } })
+            return true
+        } catch {
+            report(Self.message(error))
+            return false
+        }
+    }
+
     func delete(_ id: RegisterRow.ID) {
         if case .row(let open) = target, open.transaction == id.transaction { cancel() }
         do {
@@ -231,7 +295,12 @@ final class RegisterEditor: ObservableObject {
         do {
             let new = try draft.transaction(columns(), near: near, today: today(), enteredAt: .now, in: ledger())
             if let old = draft.original {
-                if draft != start { try apply("Edit Transaction", { try $0.update(new) }, undo: { try $0.restore(old) }, redo: { try $0.restore(new) }) }
+                if draft != start {
+                    // Saying what it was for is approving it.
+                    let review = Self.isSorted(new, since: old) ? ledger().approving([new.id]) : ReviewChange.none
+                    try apply("Edit Transaction", { try $0.update(new); try $0.apply(review) }, undo: { try $0.undo(review); try $0.restore(old) },
+                              redo: { try $0.restore(new); try $0.apply(review) })
+                }
             } else {
                 try apply("Add Transaction", { try $0.add(new) }, undo: { try $0.setDeleted(true, new.id) }, redo: { try $0.setDeleted(false, new.id) })
                 lastDate = new.date
@@ -249,6 +318,13 @@ final class RegisterEditor: ObservableObject {
             problem = Self.message(error)
         }
         return false
+    }
+
+    /// A category, or the other account of a transfer, was chosen.
+    private static func isSorted(_ new: LedgerTransaction, since old: LedgerTransaction) -> Bool {
+        func targets(_ entry: LedgerTransaction) -> ([RecordID<BudgetCategory>], Int) { (entry.lines.compactMap(\.category), entry.lines.compactMap(\.account).count) }
+        let (categories, accounts) = targets(new)
+        return !categories.contains(BudgetCategory.uncategorized.id) && (categories, accounts) != targets(old)
     }
 
     private typealias Change = (inout Ledger) throws -> Void

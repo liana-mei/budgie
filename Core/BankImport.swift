@@ -5,7 +5,7 @@ public struct BankRow: Identifiable, Hashable, Sendable, Redacted {
     /// Made from the account and what the row says, so the same row always gets the same one.
     public let id: RecordID<BankRow>
     public let account: RecordID<Account>
-    public let transaction: RecordID<LedgerTransaction>
+    public internal(set) var transaction: RecordID<LedgerTransaction>
     public let date: CalendarDay
     public let payee: String
     public let amount: Money
@@ -19,10 +19,27 @@ public struct BankRow: Identifiable, Hashable, Sendable, Redacted {
     public let importedAt: Date
     /// The import was undone. The row can be imported again.
     public internal(set) var isUndone: Bool
+    /// You approved the transaction after this came in. Only matters once it is settled.
+    public internal(set) var isReviewed: Bool
+    /// Set while its transaction is joined to another one.
+    public internal(set) var joined: Joined?
+
+    /// Where a row goes back to when what was joined is separated.
+    public struct Joined: Hashable, Sendable {
+        public let from: RecordID<LedgerTransaction>
+        public let kind: Match.Kind
+
+        public init(from: RecordID<LedgerTransaction>, kind: Match.Kind) {
+            self.from = from
+            self.kind = kind
+        }
+    }
+
+    var isPosted: Bool { !isPending && !isUndone }
 
     public init(id: RecordID<BankRow>, account: RecordID<Account>, transaction: RecordID<LedgerTransaction>, date: CalendarDay, payee: String,
                 amount: Money, isPending: Bool, cells: [String], name: String? = nil, file: RecordID<ImportedFile>? = nil,
-                importedAt: Date, isUndone: Bool = false) {
+                importedAt: Date, isUndone: Bool = false, isReviewed: Bool = false, joined: Joined? = nil) {
         self.id = id
         self.account = account
         self.transaction = transaction
@@ -36,6 +53,8 @@ public struct BankRow: Identifiable, Hashable, Sendable, Redacted {
         // Rounded, so it is the same after being saved and loaded.
         self.importedAt = Date(timeIntervalSince1970: (importedAt.timeIntervalSince1970 * 1000).rounded() / 1000)
         self.isUndone = isUndone
+        self.isReviewed = isReviewed
+        self.joined = joined
     }
 }
 
@@ -47,6 +66,10 @@ public struct BankImport: Sendable, Redacted {
         case pending
         /// Takes the place of a pending transaction already in the ledger.
         case settles
+        /// You already typed it in, so the two are joined.
+        case same
+        /// The other side of something already imported into another account.
+        case transfer
         case alreadyImported
         /// It has no date or no clear amount.
         case unreadable
@@ -74,9 +97,14 @@ public struct BankImport: Sendable, Redacted {
     /// Pending transactions, before and after they are settled.
     private(set) var settled: [(before: LedgerTransaction, after: LedgerTransaction)] = []
 
-    /// The transactions it adds, and the pending ones it settles.
-    public var addedIDs: Set<RecordID<LedgerTransaction>> { Set(added.map(\.id)) }
-    public var settledIDs: Set<RecordID<LedgerTransaction>> { Set(settled.map(\.after.id)) }
+    /// Clear matches with what was already there, in order.
+    private(set) var joins: [(match: Match, change: ReviewChange)] = []
+
+    /// The transactions it adds, and the earlier ones it settles or joins.
+    public var addedIDs: Set<RecordID<LedgerTransaction>> { Set(added.map(\.id)).subtracting(joins.map(\.match.absorbed)) }
+    public var changedIDs: Set<RecordID<LedgerTransaction>> {
+        Set(settled.map(\.after.id)).subtracting(joins.map(\.match.absorbed)).union(joins.map(\.match.kept)).subtracting(added.map(\.id))
+    }
 
     /// Nothing would change that anyone can see.
     public var isEmpty: Bool { added.isEmpty && settled.isEmpty }
@@ -86,7 +114,7 @@ public struct BankImport: Sendable, Redacted {
     public func countBeforeOpening(in ledger: Ledger) -> Int {
         let opening = ledger.activeTransactions(for: account).first { $0.lines.contains { $0.category == BudgetCategory.openingBalance.id } }
         guard let opening else { return 0 }
-        return entries.count { $0.outcome == .new && $0.date.map { $0 < opening.date } == true }
+        return entries.count { ($0.outcome == .new || $0.outcome == .transfer) && $0.date.map { $0 < opening.date } == true }
     }
 
     /// `names` only saves making them again. `makeID` turns what a row says into an ID nobody can work back from.
@@ -157,6 +185,18 @@ public struct BankImport: Sendable, Redacted {
                                 name: name, file: source.id, importedAt: now))
         }
 
+        var after = ledger
+        try after.place(self)
+        for match in after.clearMatches(for: Set(rows.filter { !$0.isPending }.map(\.transaction))) {
+            let change = try after.joining(match)
+            try after.apply(change)
+            joins.append((match, change))
+        }
+        let joined = Dictionary(joins.flatMap { [($0.match.kept, $0.match.kind), ($0.match.absorbed, $0.match.kind)] }) { first, _ in first }
+        for row in fresh where outcomes[row.row] == .new {
+            if let kind = joined[.init(row.id.uuid)] { outcomes[row.row] = kind == .transfer ? .transfer : .same }
+        }
+
         let readable = Dictionary(uniqueKeysWithValues: read.map { ($0.row, $0) })
         entries = file.rows.indices.map { index in
             let row = readable[index]
@@ -220,7 +260,7 @@ public struct BankImport: Sendable, Redacted {
 
 extension CalendarDay {
     /// Counts days, so two dates can be subtracted.
-    fileprivate var number: Int {
+    var number: Int {
         // Years start in March here, so a leap day comes last.
         let (y, m) = month > 2 ? (year, month - 3) : (year - 1, month + 9)
         return y * 365 + y / 4 - y / 100 + y / 400 + (m * 153 + 2) / 5 + day

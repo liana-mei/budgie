@@ -588,7 +588,7 @@ final class RegisterEditorTests: XCTestCase {
         let desk: () -> Ledger
         var body: some View {
             RegisterScreen(editor: editor, title: "Fake Checking", balance: .zero, rows: desk().register(for: editor.account),
-                           longest: LongestAmounts(desk().register(for: editor.account)), ledger: desk(), search: "")
+                           longest: LongestAmounts(desk().register(for: editor.account)), ledger: desk(), matches: [:], search: "")
         }
     }
     private final class KeyWindow: NSWindow {
