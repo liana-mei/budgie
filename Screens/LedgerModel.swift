@@ -27,9 +27,16 @@ final class LedgerModel: ObservableObject {
     enum PassphraseUse: Identifiable {
         case export(URL)
         case restore(Data)
+        /// The recovery code, when this Mac can't unlock the ledger.
+        case unlock
 
-        var id: Bool { isExport }
-        var isExport: Bool { if case .export = self { true } else { false } }
+        var id: String {
+            switch self {
+            case .export: "export"
+            case .restore: "restore"
+            case .unlock: "unlock"
+            }
+        }
     }
 
     /// The saved ledger as the screens show it.
@@ -61,7 +68,13 @@ final class LedgerModel: ObservableObject {
     @Published var passphrase = ""
     @Published var repeated = ""
     @Published var backupToRestore: BackupRow?
-    @Published var notice: String?
+    @Published var notice: String? {
+        // One thing at a time: a code waits until the message before it is closed.
+        didSet { if notice == nil, oldValue != nil { Task { showCodeIfNeeded() } } }
+    }
+    /// A new code on screen. It only starts to work once it has been kept.
+    @Published private(set) var recoveryCode: RecoveryCode?
+    @Published private(set) var hasRecoveryCode = false
     /// The last export, so the message can offer to show it.
     @Published var exported: URL?
 
@@ -84,6 +97,9 @@ final class LedgerModel: ObservableObject {
     private let folder: URL
     private let appID: String
     private let ledgerName: String
+    private let keeper: any KeyKeeper
+    /// Asked for again the next time the app opens.
+    private var isCodePutOff = false
     private var store: LedgerStore?
     /// Every row of the register on screen, before searching.
     private var register: [RegisterRow] = [] {
@@ -97,12 +113,13 @@ final class LedgerModel: ObservableObject {
     private var searching: Task<Void, Never>?
 
     /// `ledgerName` starts the suggested name of an export. `first` fills a ledger that has nothing in it yet.
-    init(folder: URL, appID: String, ledgerName: String, startingWith first: (() throws -> Ledger)? = nil) {
+    init(folder: URL, appID: String, ledgerName: String, keeper: any KeyKeeper = SecurityChip(), startingWith first: (() throws -> Ledger)? = nil) {
         self.folder = folder
         self.appID = appID
         self.ledgerName = ledgerName
+        self.keeper = keeper
         do {
-            let store = try LedgerStore(folder: folder, appID: appID)
+            let store = try LedgerStore(folder: folder, appID: appID, keeper: keeper)
             self.store = store
             if let first, store.ledger == Ledger() {
                 let new = try first()
@@ -112,6 +129,7 @@ final class LedgerModel: ObservableObject {
             openingProblem = error as? StorageError ?? .cannotSave
         }
         refresh()
+        showCodeIfNeeded()
     }
 
     /// Goes there unless a half-typed row needs fixing first.
@@ -125,7 +143,7 @@ final class LedgerModel: ObservableObject {
     }
 
     /// A form is open, so nothing else may start until it is finished.
-    var isAsking: Bool { accountForm != nil || askingPassphrase != nil }
+    var isAsking: Bool { accountForm != nil || askingPassphrase != nil || recoveryCode != nil }
 
     func newTransaction() {
         guard !isAsking else { return }
@@ -177,25 +195,69 @@ final class LedgerModel: ObservableObject {
         if let new = ledger.accounts.keys.first(where: { !before.contains($0) }) { go(to: .account(new)) }
     }
 
+    // MARK: Recovery code
+
+    private func showCodeIfNeeded() {
+        if let store, !store.hasRecoveryCode, !isCodePutOff, !isAsking, notice == nil { recoveryCode = RecoveryCode() }
+    }
+
+    func newRecoveryCode() {
+        if store != nil, !isAsking, editor.leave() { recoveryCode = RecoveryCode() }
+    }
+
+    func keepRecoveryCode() {
+        guard let code = recoveryCode, let store else { return }
+        recoveryCode = nil
+        do {
+            if try !store.use(code) { notice = "The code opens your ledger, but some earlier backups couldn't be updated. They still open on this Mac." }
+        } catch {
+            isCodePutOff = true
+            notice = "The new code couldn't be saved, so it won't work." + (store.hasRecoveryCode ? " Your old one still does." : "")
+        }
+        refresh()
+    }
+
+    func putOffRecoveryCode() {
+        isCodePutOff = true
+        recoveryCode = nil
+    }
+
+    private func unlock(_ typed: String) {
+        attempt {
+            guard let code = RecoveryCode(typed: typed) else { throw StorageError.wrongRecoveryCode }
+            try LedgerStore.unlock(folder: folder, code: code, keeper: keeper)
+            do {
+                store = try LedgerStore(folder: folder, appID: appID, keeper: keeper)
+                openingProblem = nil
+            } catch {
+                // The key works now, but the ledger itself may be damaged or missing.
+                openingProblem = error as? StorageError ?? .cannotOpen
+            }
+        }
+    }
+
     // MARK: Backup and export
 
-    /// What happens to the data that is there now, which differs when it is damaged.
+    /// What happens to the data that is there now, which differs when it can't be opened.
     var restoreWarning: String {
-        store != nil ? "This replaces what's here now. The current data is backed up first."
+        if store != nil { return "This replaces what's here now. The current data is backed up first." }
+        return openingProblem == .needsRecoveryCode
+            ? "This starts again from the copy you chose, with a new recovery code. The locked ledger and its backups are kept, but they aren't in the list of backups."
             : "This starts again from the copy you chose. The damaged file is kept, but it isn't in the list of backups."
     }
 
     func restore(_ source: LedgerStore.Source) {
-        let recovering = store == nil
-        attempt(recovering ? "Recovered. The damaged file was kept, but it isn't in the list of backups."
-            : "Restored. The data from before is in the list of backups.") {
+        let success = if store != nil { "Restored. The data from before is in the list of backups." }
+            else if openingProblem == .needsRecoveryCode { "Recovered. The locked ledger and its backups were kept, but they aren't in the list of backups." }
+            else { "Recovered. The damaged file was kept, but it isn't in the list of backups." }
+        attempt(success) {
             if let store {
                 switch source {
                 case .backup(let backup): try store.restore(backup)
                 case .export(let file, let passphrase): try store.restore(export: file, passphrase: passphrase)
                 }
             } else {
-                store = try LedgerStore.recover(from: source, folder: folder, appID: appID)
+                store = try LedgerStore.recover(from: source, folder: folder, appID: appID, keeper: keeper)
                 openingProblem = nil
             }
             // The undo steps belong to the old data. A restore that fails keeps them.
@@ -248,6 +310,7 @@ final class LedgerModel: ObservableObject {
         switch use {
         case .export(let url): export(typed, to: url)
         case .restore(let file): restore(.export(file, passphrase: typed))
+        case .unlock: unlock(typed)
         }
     }
 
@@ -286,6 +349,7 @@ final class LedgerModel: ObservableObject {
     /// Builds again only what the change affects.
     private func refresh() {
         loadBackups()
+        hasRecoveryCode = store?.hasRecoveryCode ?? false
         // Added to any other message, never in place of it.
         if let problem = store?.backupProblem { notice = [notice, problem.message].compactMap { $0 }.joined(separator: "\n\n") }
         guard let new = store?.ledger, new != ledger else { return }

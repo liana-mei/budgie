@@ -1,7 +1,8 @@
 import Foundation
 import SQLite3
 
-/// A small wrapper around the SQLite built into macOS. Values are always bound, never put into the SQL.
+/// A small wrapper around the SQLite built into macOS. It only works in memory, so nothing readable reaches the disk.
+/// Values are always bound, never put into the SQL.
 final class Database {
     enum Value: Equatable {
         case text(String)
@@ -14,24 +15,22 @@ final class Database {
 
     private let handle: OpaquePointer
 
-    /// Opens a database file. Only this process can use it until it is closed.
-    init(file: URL, create: Bool) throws(StorageError) {
-        handle = try Self.open(file.path, SQLITE_OPEN_READWRITE | (create ? SQLITE_OPEN_CREATE : 0))
-        // The folder is private already. This is a second layer, and SQLite's journal copies it.
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        try execute("PRAGMA locking_mode = EXCLUSIVE")
+    /// An empty database.
+    init() throws(StorageError) {
+        var handle: OpaquePointer?
+        guard sqlite3_open_v2(":memory:", &handle, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let handle else {
+            sqlite3_close_v2(handle)
+            throw .cannotOpen
+        }
+        self.handle = handle
         try execute("PRAGMA trusted_schema = OFF")
-        // Wait for the disk at each save, so a power cut can't lose or tear one.
-        try execute("PRAGMA synchronous = EXTRA")
-        try execute("PRAGMA fullfsync = ON")
-        try execute("BEGIN EXCLUSIVE")
-        try execute("COMMIT")
+        // Anything too big for memory would otherwise go to a temporary file.
+        try execute("PRAGMA temp_store = MEMORY")
     }
 
-    /// Opens a copy in memory, so reading a backup never changes it or writes it out unencrypted.
-    init(contents: Data) throws(StorageError) {
-        handle = try Self.open(":memory:", SQLITE_OPEN_READWRITE)
-        try execute("PRAGMA trusted_schema = OFF")
+    /// The bytes of a database file.
+    convenience init(contents: Data) throws(StorageError) {
+        try self.init()
         guard !contents.isEmpty, let buffer = sqlite3_malloc64(UInt64(contents.count)) else { throw .damaged }
         contents.withUnsafeBytes { buffer.copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
         let size = Int64(contents.count)
@@ -41,15 +40,6 @@ final class Database {
     }
 
     deinit { sqlite3_close_v2(handle) }
-
-    private static func open(_ path: String, _ flags: Int32) throws(StorageError) -> OpaquePointer {
-        var handle: OpaquePointer?
-        guard sqlite3_open_v2(path, &handle, flags, nil) == SQLITE_OK, let handle else {
-            sqlite3_close_v2(handle)
-            throw .cannotOpen
-        }
-        return handle
-    }
 
     func execute(_ sql: String) throws(StorageError) {
         try check(sqlite3_exec(handle, sql, nil, nil, nil))
@@ -101,9 +91,6 @@ final class Database {
         }
     }
 
-    /// Writes unfinished changes to disk early. Only the crash test needs this.
-    func flushToDisk() { sqlite3_db_cacheflush(handle) }
-
     /// The whole database as the bytes of a database file.
     func contents() throws(StorageError) -> Data {
         var size: Int64 = 0
@@ -119,9 +106,7 @@ final class Database {
     /// SQLite's own message is dropped, because it can quote data.
     private static func problem(_ code: Int32) -> StorageError {
         switch code & 0xFF {
-        case SQLITE_BUSY, SQLITE_LOCKED: .inUse
         case SQLITE_CORRUPT, SQLITE_NOTADB, SQLITE_ERROR, SQLITE_MISMATCH: .damaged
-        case SQLITE_CANTOPEN: .cannotOpen
         default: .cannotSave
         }
     }

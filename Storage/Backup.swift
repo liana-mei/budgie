@@ -1,7 +1,7 @@
 import BudgieCore
 import Foundation
 
-/// A copy of the database inside the app's own protected storage.
+/// A locked copy of the database inside the app's own protected storage.
 public struct Backup: Identifiable, Hashable, Sendable {
     static let dailyKept = 30
     static let beforeRestoreKept = 5
@@ -40,7 +40,7 @@ public struct Backup: Identifiable, Hashable, Sendable {
         do {
             files = try FileManager.default.contentsOfDirectory(at: folder(in: storage), includingPropertiesForKeys: nil)
         } catch CocoaError.fileReadNoSuchFile { return [] } catch { throw .cannotBackUp }
-        let backups = files.filter { $0.pathExtension == "sqlite" }.map(Backup.init).sorted { $0.name > $1.name }
+        let backups = files.filter { $0.pathExtension == LedgerStore.fileExtension }.map(Backup.init).sorted { $0.name > $1.name }
         return backups.filter(\.isDaily) + backups.filter(\.isBeforeRestore) + backups.filter { $0.name.hasPrefix(beforeUpgradePrefix) }
             + backups.filter { $0.name.hasPrefix(otherClockPrefix) }
     }
@@ -52,7 +52,7 @@ public struct Backup: Identifiable, Hashable, Sendable {
         guard let backups = try? list(in: storage) else { return false }
         var worked = true
         for backup in backups where backup.isDaily && backup.name > today.text {
-            let new = folder(in: storage).appending(path: "\(otherClockPrefix)\(UUID().uuidString)-\(backup.day).sqlite")
+            let new = folder(in: storage).appending(path: "\(otherClockPrefix)\(UUID().uuidString)-\(backup.day).\(LedgerStore.fileExtension)")
             do { try FileManager.default.moveItem(at: backup.file, to: new) } catch { worked = false }
         }
         return worked
@@ -60,17 +60,17 @@ public struct Backup: Identifiable, Hashable, Sendable {
 
     /// Whether a copy from before an upgrade already holds exactly this. An upgrade that keeps failing
     /// would otherwise add another copy each time the app opens.
-    static func isKept(_ contents: Data, in storage: URL) -> Bool {
-        all(in: storage).contains { $0.name.hasPrefix(beforeUpgradePrefix) && (try? Data(contentsOf: $0.file)) == contents }
+    static func isKept(_ contents: Data, in storage: URL, _ vault: Vault) -> Bool {
+        all(in: storage).contains { $0.name.hasPrefix(beforeUpgradePrefix) && (try? $0.contents(vault)) == contents }
     }
 
     /// The data exactly as an older version of the app left it. These are never removed.
     static func beforeUpgrade(_ day: CalendarDay, in storage: URL) -> Backup {
-        Backup(file: folder(in: storage).appending(path: "\(beforeUpgradePrefix)\(UUID().uuidString)-\(day.text).sqlite"))
+        Backup(file: folder(in: storage).appending(path: "\(beforeUpgradePrefix)\(UUID().uuidString)-\(day.text).\(LedgerStore.fileExtension)"))
     }
 
     static func daily(_ day: CalendarDay, in storage: URL) -> Backup {
-        Backup(file: folder(in: storage).appending(path: "\(day.text).sqlite"))
+        Backup(file: folder(in: storage).appending(path: "\(day.text).\(LedgerStore.fileExtension)"))
     }
 
     /// Numbered, so two restores on one day keep both copies.
@@ -78,30 +78,44 @@ public struct Backup: Identifiable, Hashable, Sendable {
         let last = try list(in: storage).filter(\.isBeforeRestore).compactMap { Int($0.name.dropFirst(beforeRestorePrefix.count).prefix(6)) }.max() ?? 0
         let number = String(last + 1)
         let padded = String(repeating: "0", count: max(0, 6 - number.count)) + number
-        return Backup(file: folder(in: storage).appending(path: "\(beforeRestorePrefix)\(padded)-\(day.text).sqlite"))
+        return Backup(file: folder(in: storage).appending(path: "\(beforeRestorePrefix)\(padded)-\(day.text).\(LedgerStore.fileExtension)"))
     }
 
     /// Checks that the copy holds exactly this ledger before and after it reaches the disk.
     /// Only a daily backup may replace a file, because one that can't be read is made again.
-    func write(_ contents: Data, holding ledger: Ledger) throws(StorageError) {
+    func write(_ contents: Data, holding ledger: Ledger, _ vault: Vault) throws(StorageError) {
         guard isDaily || !FileManager.default.fileExists(atPath: file.path) else { throw .cannotBackUp }
         do {
             guard try Self.ledger(in: contents) == ledger else { throw StorageError.cannotBackUp }
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
-            try contents.write(to: file, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-            guard try Data(contentsOf: file) == contents else {
+            try SafeFile.write(vault.lock(contents), to: file)
+            guard try self.contents(vault) == contents else {
                 try? FileManager.default.removeItem(at: file)
                 throw StorageError.cannotBackUp
             }
         } catch { throw .cannotBackUp }
     }
 
-    func ledger() throws(StorageError) -> Ledger {
-        guard let contents = try? Data(contentsOf: file) else { throw .cannotReadFile }
-        return try Self.ledger(in: contents)
+    /// Locks it again so that the code in `new` opens it. The key and the time it was made stay the same.
+    func relock(_ old: Vault, as new: Vault) throws(StorageError) {
+        guard let before = try? Data(contentsOf: file), let made = madeAt else { throw .cannotReadFile }
+        let contents = try old.unlock(before), after = try new.lock(contents)
+        guard try new.unlock(after) == contents else { throw .cannotBackUp }
+        try SafeFile.write(after, to: file)
+        if (try? Data(contentsOf: file)) != after {
+            try? SafeFile.write(before, to: file)
+            throw .cannotBackUp
+        }
+        try? FileManager.default.setAttributes([.modificationDate: made], ofItemAtPath: file.path)
     }
+
+    private func contents(_ vault: Vault) throws(StorageError) -> Data {
+        guard let locked = try? Data(contentsOf: file) else { throw .cannotReadFile }
+        return try vault.unlock(locked)
+    }
+
+    func ledger(_ vault: Vault) throws(StorageError) -> Ledger { try Self.ledger(in: contents(vault)) }
 
     static func ledger(in contents: Data) throws(StorageError) -> Ledger {
         let database = try Database(contents: contents)
