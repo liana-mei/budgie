@@ -55,11 +55,6 @@ public struct LedgerTransaction: Identifiable, Hashable, Sendable, Redacted {
         self.isDeleted = isDeleted
     }
 
-    public mutating func setLines(_ new: [Line]) throws(LedgerError) {
-        try Self.check(new)
-        lines = new
-    }
-
     private static func check(_ lines: [Line]) throws(LedgerError) {
         guard lines.count >= 2 else { throw .tooFewLines }
         // Checked before adding, so the sum can't overflow.

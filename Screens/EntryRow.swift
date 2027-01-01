@@ -158,48 +158,18 @@ struct SuggestionList: View {
     }
 
     private func line(_ suggestion: RegisterEditor.Suggestion, _ index: Int) -> some View {
-        Text(suggestion.name)
-            .font(theme.ledger)
-            .foregroundStyle(suggestion.value == .newCategory ? theme.accent : theme.text)
-            .lineLimit(1)
+        HStack(spacing: 6) {
+            if let color = suggestion.category?.color { CategoryDots(colors: [color]) }
+            Text(suggestion.shown)
+                .font(theme.ledger)
+                .foregroundStyle(suggestion.value == .newCategory ? theme.accent : theme.text)
+                .lineLimit(1)
+        }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: Self.rowHeight, maxHeight: Self.rowHeight, alignment: .leading)
             .background(index == editor.highlighted ? theme.selection : theme.page)
             .contentShape(.rect)
             .onTapGesture { editor.choose(suggestion) }
             .accessibilityAddTraits(.isButton)
-    }
-}
-
-/// Just a name and a kind for now. Nesting and color come with the Categories page.
-struct NewCategorySheet: View {
-    @Environment(\.theme) private var theme
-    @ObservedObject var editor: RegisterEditor
-
-    var body: some View {
-        Form {
-            Section {
-                TextField("Name", text: name)
-                Toggle("This is income, such as pay or interest", isOn: isIncome)
-            } header: {
-                Text("New Category")
-            } footer: {
-                if let problem = editor.newCategory?.problem { Text(problem).foregroundStyle(theme.moneyOut) }
-            }
-        }
-        .formStyle(.grouped)
-        .font(theme.body)
-        .frame(width: 400)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { TextButton("Cancel") { editor.closeNewCategory() } }
-            ToolbarItem(placement: .confirmationAction) { TextButton("Add") { editor.addCategory() } }
-        }
-    }
-
-    private var name: Binding<String> {
-        Binding { editor.newCategory?.name ?? "" } set: { editor.newCategory?.name = $0 }
-    }
-    private var isIncome: Binding<Bool> {
-        Binding { editor.newCategory?.isIncome ?? false } set: { editor.newCategory?.isIncome = $0 }
     }
 }

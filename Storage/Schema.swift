@@ -34,6 +34,11 @@ enum Schema {
         """,
         // Milliseconds since 1970.
         "ALTER TABLE transactions ADD COLUMN enteredAt INTEGER",
+        """
+        ALTER TABLE categories ADD COLUMN parent TEXT;
+        ALTER TABLE categories ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE categories ADD COLUMN color TEXT;
+        """,
     ]
 
     /// Checks the file is sound and one of ours, then brings it up to date. Tests can stop at an older version.
@@ -79,8 +84,11 @@ enum Schema {
             ])
         }
         for category in new.categories.values where !category.isBuiltIn && old.categories[category.id] != category {
-            try database.rows("INSERT OR REPLACE INTO categories (id, name, isIncome, isArchived) VALUES (?, ?, ?, ?)", [
+            try database.rows("""
+                INSERT OR REPLACE INTO categories (id, name, isIncome, isArchived, parent, position, color) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, [
                 .text(category.id.uuid.uuidString), .text(category.name), .flag(category.kind == .income), .flag(category.isArchived),
+                category.parent.map { .text($0.uuid.uuidString) } ?? .null, .integer(category.position), category.color.map { .text($0.rawValue) } ?? .null,
             ])
         }
         for entry in new.transactions.values where old.transactions[entry.id] != entry {
@@ -109,10 +117,13 @@ enum Schema {
             accounts.append(Account(id: .init(id), name: name, kind: kind, isArchived: isArchived))
         }
         var categories: [BudgetCategory] = []
-        for row in try database.rows("SELECT id, name, isIncome, isArchived FROM categories") {
+        for row in try database.rows("SELECT id, name, isIncome, isArchived, parent, position, color FROM categories") {
             guard let id = row[0].uuid, let name = row[1].text, let isIncome = row[2].flag,
-                  let isArchived = row[3].flag else { throw .damaged }
-            categories.append(BudgetCategory(id: .init(id), name: name, isIncome: isIncome, isArchived: isArchived))
+                  let isArchived = row[3].flag, let position = row[5].integer else { throw .damaged }
+            let parent = row[4].uuid, color = row[6].text.flatMap(CategoryColor.init)
+            guard parent != nil || row[4] == .null, color != nil || row[6] == .null else { throw .damaged }
+            categories.append(BudgetCategory(id: .init(id), name: name, isIncome: isIncome, isArchived: isArchived,
+                                             parent: parent.map { .init($0) }, position: position, color: color))
         }
         var transactions: [LedgerTransaction] = []
         for row in try database.rows("SELECT id, date, payee, memo, lines, isDeleted, enteredAt FROM transactions") {

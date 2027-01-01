@@ -374,18 +374,46 @@ final class RegisterEditorTests: XCTestCase {
         desk.tab()
         desk.tab()
         desk.tab("Fake Pay")
-        XCTAssertEqual(desk.editor.newCategory?.name, "Fake Pay", "Nothing matches, so Tab offers to add it")
-        desk.editor.newCategory?.name = "fake food"
+        XCTAssertEqual(desk.editor.newCategory?.form.name, "Fake Pay", "Nothing matches, so Tab offers to add it")
+        desk.editor.newCategory?.form.name = "fake food"
         desk.editor.addCategory()
-        XCTAssertNotNil(desk.editor.newCategory?.problem)
-        desk.editor.newCategory?.name = "Fake Pay"
-        desk.editor.newCategory?.isIncome = true
+        XCTAssertNotNil(desk.editor.newCategory?.form.problem)
+        desk.editor.newCategory?.form.name = "Fake Pay"
+        desk.editor.newCategory?.form.isIncome = true
         desk.editor.addCategory()
         XCTAssertNil(desk.editor.newCategory)
         XCTAssertEqual(desk.editor.focus.place, .memo)
         XCTAssertEqual(desk.ledger.categories.values.first { $0.name == "Fake Pay" }?.kind, .income)
         desk.editor.type("3", at: .inflow)
         desk.step { XCTAssertTrue(desk.editor.commit()) }
+    }
+
+    func testANestedCategoryFromTheRow() throws {
+        let desk = try Desk()
+        desk.editor.beginNew()
+        desk.editor.focused(.category)
+        desk.tab("Fake Snacks")
+        desk.editor.newCategory?.form.parent = desk.food.id
+        desk.editor.newCategory?.form.color = .gold
+        desk.editor.addCategory()
+        let snacks = try XCTUnwrap(desk.ledger.categories.values.first { $0.name == "Fake Snacks" })
+        XCTAssertEqual(snacks.parent, desk.food.id)
+        XCTAssertEqual(snacks.color, .gold)
+        XCTAssertEqual(desk.editor.text(at: .category), "Fake Snacks")
+        // A second one with that name elsewhere, so the box has to say which.
+        desk.tab("")
+        desk.editor.focused(.category)
+        desk.editor.type("zzz", at: .category)
+        desk.tab()
+        desk.editor.newCategory?.form.name = "Fake Snacks"
+        desk.editor.newCategory?.form.parent = desk.home.id
+        desk.editor.addCategory()
+        XCTAssertEqual(desk.editor.text(at: .category), "Fake Home Goods › Fake Snacks")
+        desk.editor.focused(.category)
+        desk.editor.type("home snacks", at: .category)
+        XCTAssertEqual(desk.editor.suggestions.map(\.shown), ["Fake Home Goods › Fake Snacks", "+ New Category"])
+        desk.editor.type("fake food", at: .category)
+        XCTAssertEqual(desk.editor.suggestions.map(\.shown), ["Fake Food", "Fake Food › Fake Snacks", "+ New Category"])
     }
 
     func testSuggestions() throws {

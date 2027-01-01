@@ -69,5 +69,13 @@ final class ScreensTests: XCTestCase {
                 XCTAssertGreaterThan(contrast(shade.dark, dark), 4.5)
             }
         }
+        // A dot isn't text, so 3 is enough.
+        XCTAssertEqual(Set(theme.categoryShades.keys), Set(CategoryColor.allCases))
+        for shade in theme.categoryShades.values {
+            for page in [theme.pageShade, theme.selectionShade] {
+                XCTAssertGreaterThan(contrast(shade.light, page.light), 3)
+                XCTAssertGreaterThan(contrast(shade.dark, page.dark), 3)
+            }
+        }
     }
 }

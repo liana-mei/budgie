@@ -21,16 +21,19 @@ struct ThemedPicker<Value: Hashable>: NSViewRepresentable {
         button.target = context.coordinator
         button.action = #selector(Coordinator.chose(_:))
         button.setContentHuggingPriority(.required, for: .horizontal)
+        // A long choice is cut short instead of widening everything around it.
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return button
     }
 
     func updateNSView(_ button: NSPopUpButton, context: Context) {
         context.coordinator.parent = self
         button.setAccessibilityLabel(name)
-        let titles = groups.flatMap { [$0.name ?? ""] + $0.options.map(\.title) }
+        let titles = groups.flatMap { [$0.name ?? ""] + $0.options.map(\.title) }, values = groups.flatMap { $0.options.map(\.value) }
         // Replacing an open list would lose the click on it.
-        if context.coordinator.titles != titles || button.font != theme.bodyField {
+        if context.coordinator.titles != titles || context.coordinator.values != values || button.font != theme.bodyField {
             context.coordinator.titles = titles
+            context.coordinator.values = values
             button.font = theme.bodyField
             button.menu = menu()
         }
@@ -61,6 +64,7 @@ struct ThemedPicker<Value: Hashable>: NSViewRepresentable {
     final class Coordinator: NSObject {
         var parent: ThemedPicker
         var titles: [String] = []
+        var values: [Value] = []
 
         init(_ parent: ThemedPicker) { self.parent = parent }
 

@@ -6,6 +6,10 @@ enum Screen: Hashable {
     case allTransactions
     case account(RecordID<Account>)
     case settings
+    /// Opened from Settings.
+    case categories
+
+    var isInSettings: Bool { self == .settings || self == .categories }
 }
 
 struct Sidebar: View {
@@ -68,8 +72,8 @@ struct Sidebar: View {
     /// Kept apart from everyday things.
     private var settingsLink: some View {
         link("Settings", "gearshape") { screen = .settings }
-            .foregroundStyle(screen == .settings ? theme.accent : theme.quiet)
-            .accessibilityAddTraits(screen == .settings ? .isSelected : [])
+            .foregroundStyle(screen.isInSettings ? theme.accent : theme.quiet)
+            .accessibilityAddTraits(screen.isInSettings ? .isSelected : [])
     }
 
     private func link(_ name: String, _ symbol: String, action: @escaping () -> Void) -> some View {

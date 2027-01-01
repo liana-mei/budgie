@@ -22,17 +22,17 @@ final class RegisterEditor: ObservableObject {
             case newCategory
         }
         let value: Value
+        /// What goes in the box.
         let name: String
+        var category: CategoryPlace?
         var id: Value { value }
+        var shown: String { category?.path ?? name }
     }
 
-    /// The small form behind "+ New Category".
-    struct NewCategory: Identifiable, Redacted {
-        let id = UUID()
+    /// The panel behind "+ New Category", and the box it fills in.
+    struct NewCategory: Redacted {
         let place: EntryPlace
-        var name: String
-        var isIncome = false
-        var problem: String?
+        var form: CategoryForm
     }
 
     /// Asks for the cursor. A new value each time, so asking twice for the same box still works.
@@ -208,7 +208,7 @@ final class RegisterEditor: ObservableObject {
         do {
             let new = try draft.transaction(columns(), near: near, today: today(), enteredAt: .now, in: ledger())
             if let old = draft.original {
-                if draft != start { try apply("Edit Transaction", { try $0.update(new) }, undo: { try $0.update(old) }) }
+                if draft != start { try apply("Edit Transaction", { try $0.update(new) }, undo: { try $0.restore(old) }, redo: { try $0.restore(new) }) }
             } else {
                 try apply("Add Transaction", { try $0.add(new) }, undo: { try $0.setDeleted(true, new.id) }, redo: { try $0.setDeleted(false, new.id) })
                 lastDate = new.date
@@ -403,9 +403,8 @@ final class RegisterEditor: ObservableObject {
         let ledger = ledger(), typed = text(at: place).trimmingCharacters(in: .whitespaces)
 
         func categories() -> [Suggestion] {
-            ledger.categories.values.filter { !$0.isArchived && !$0.isBuiltIn }
-                .map { Suggestion(value: .choice(.category($0.id)), name: $0.name) }
-                .sorted { ($0.name.lowercased(), $0.name) < ($1.name.lowercased(), $1.name) }
+            ledger.categoryTree().filter { !$0.category.isArchived }
+                .map { Suggestion(value: .choice(.category($0.id)), name: $0.label, category: $0) }
         }
         func accounts(besides other: RecordID<Account>?) -> [Account] {
             ledger.accounts.values.filter { !$0.isArchived && $0.id != other }.sorted { ($0.name.lowercased(), $0.name) < ($1.name.lowercased(), $1.name) }
@@ -440,6 +439,7 @@ final class RegisterEditor: ObservableObject {
     }
 
     /// Names that start with the text come first, then ones with a word that does, then the rest that contain it.
+    /// Last are categories whose place has every word, so "food" also finds what is inside Food.
     static func best(_ all: [Suggestion], for typed: String) -> [Suggestion] {
         guard !typed.isEmpty else { return all }
         func rank(_ name: String) -> Int? {
@@ -448,8 +448,12 @@ final class RegisterEditor: ObservableObject {
             if range.lowerBound == name.startIndex { return 0 }
             return name.split(separator: " ").contains { $0.range(of: typed, options: options)?.lowerBound == $0.startIndex } ? 1 : 2
         }
-        let ranked = all.compactMap { item in rank(item.name).map { (item, $0) } }
-        return (0...2).flatMap { level in ranked.filter { $0.1 == level }.map(\.0) }
+        func isInside(_ item: Suggestion) -> Bool {
+            guard let path = item.category?.path else { return false }
+            return typed.split(whereSeparator: \.isWhitespace).allSatisfy { path.localizedStandardContains($0) }
+        }
+        let ranked = all.compactMap { item in (rank(item.category?.category.name ?? item.name) ?? (isInside(item) ? 3 : nil)).map { (item, $0) } }
+        return (0...3).flatMap { level in ranked.filter { $0.1 == level }.map(\.0) }
     }
 
     func choose(_ suggestion: Suggestion) {
@@ -465,8 +469,13 @@ final class RegisterEditor: ObservableObject {
         case .choice(let choice): set(choice, named: suggestion.name, at: place)
         case .newCategory:
             let typed = text(at: place).trimmingCharacters(in: .whitespaces)
-            let isChosen = place == .category ? draft?.choice != nil : false
-            newCategory = NewCategory(place: place, name: isChosen ? "" : typed)
+            let isChosen = switch place {
+            case .category: draft?.choice != nil
+            case .transferCategory: draft?.transferCategory != nil
+            case .part(let id, _): draft?.parts.first { $0.id == id }?.category != nil
+            default: false
+            }
+            newCategory = NewCategory(place: place, form: CategoryForm(name: isChosen ? "" : typed))
             return suggest([])
         }
         advance(from: place)
@@ -496,22 +505,18 @@ final class RegisterEditor: ObservableObject {
     // MARK: New category
 
     func addCategory() {
-        guard var form = newCategory else { return }
-        let name = form.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        func refuse(_ message: String) {
-            form.problem = message
-            newCategory = form
-        }
-        guard !name.isEmpty else { return refuse("Give it a name.") }
-        guard !ledger().categories.values.contains(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
-            return refuse("There's already a category with that name.")
-        }
-        let category = BudgetCategory(name: name, isIncome: form.isIncome)
+        guard var new = newCategory else { return }
+        var added: BudgetCategory?
         // Not part of undo, because categories are never deleted.
-        do { try save { try $0.add(category) } } catch { return refuse(Self.message(error)) }
+        do { try save { added = try new.form.add(to: &$0) } } catch {
+            new.form.problem = Self.message(error)
+            newCategory = new
+            return
+        }
         newCategory = nil
-        set(.category(category.id), named: name, at: form.place)
-        advance(from: form.place)
+        guard let added else { return }
+        set(.category(added.id), named: ledger().label(of: added.id), at: new.place)
+        advance(from: new.place)
     }
 
     func closeNewCategory() {

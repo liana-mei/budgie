@@ -19,6 +19,12 @@ struct SettingsScreen: View {
                 DateStyleRow(typing: typing, dates: $dates, today: .today())
             }
 
+            Section("Categories") {
+                LabeledContent("Names, order, colors and nesting") {
+                    TextButton("Edit Categories…") { model.go(to: .categories) }
+                }
+            }
+
             Section {
                 LabeledContent("Save an encrypted copy") {
                     TextButton("Export…") { model.chooseWhereToExport() }

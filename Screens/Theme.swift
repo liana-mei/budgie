@@ -1,4 +1,5 @@
 import AppKit
+import BudgieCore
 import SwiftUI
 
 /// Every font and color in the app. Screens can't set their own, and tools/test_project.py checks that.
@@ -35,6 +36,14 @@ struct Theme: Sendable {
     var selectionShade = Shade(light: 0xE6EDF6, dark: 0x2A3646)
     var lineShade = Shade(light: 0xC9CCD1, dark: 0x4B4F55)
 
+    /// The dots beside category names. Each must stand out from the page and from a selected row.
+    var categoryShades: [CategoryColor: Shade] = [
+        .sky: Shade(light: 0x2E86C9, dark: 0x6CB8EE), .cobalt: Shade(light: 0x2F4FB5, dark: 0x8C9FF2), .lagoon: Shade(light: 0x0F857F, dark: 0x4FC4BC),
+        .forest: Shade(light: 0x2C6E3F, dark: 0x6DB37F), .moss: Shade(light: 0x66801F, dark: 0xA9C25A), .gold: Shade(light: 0x957100, dark: 0xE3C04C),
+        .amber: Shade(light: 0xB8651B, dark: 0xF0A35E), .brick: Shade(light: 0xB23A2E, dark: 0xEF8A7D), .rose: Shade(light: 0xC43D6E, dark: 0xF28DB0),
+        .plum: Shade(light: 0x8B3A86, dark: 0xD78AD2), .violet: Shade(light: 0x6B4BC0, dark: 0xB39DF3), .cocoa: Shade(light: 0x755238, dark: 0xC7A285),
+    ]
+
     // MARK: What screens use
 
     var navigation: Font { font(navigationFace, baseSize) }
@@ -65,6 +74,8 @@ struct Theme: Sendable {
 
     /// For a balance, where only owing money stands out.
     func balance(_ isNegative: Bool) -> Color { isNegative ? moneyOut : text }
+
+    func category(_ name: CategoryColor) -> Color { color(categoryShades[name] ?? quietShade) }
 
     /// Blue for money in, orange for money out, and plain for nothing.
     func money(_ cents: Int) -> Color { cents == 0 ? text : cents < 0 ? moneyOut : moneyIn }

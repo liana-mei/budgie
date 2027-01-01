@@ -5,6 +5,7 @@ import SwiftUI
 /// The shared screens, filled from the saved fake ledger.
 struct FakeLedgerView: View {
     @Environment(\.theme) private var theme
+    @Environment(\.undoManager) private var undoManager
     @ObservedObject var model: FakeLedgerModel
 
     var body: some View {
@@ -54,6 +55,9 @@ struct FakeLedgerView: View {
             Group {
                 if model.screen == .settings {
                     SettingsScreen(model: model)
+                } else if model.screen == .categories {
+                    CategoriesScreen(editor: model.categoryEditor, ledger: model.ledger, ledgerUndo: undoManager) { model.go(to: .settings) }
+                        .onAppear { model.editor.undoManager = undoManager }
                 } else {
                     RegisterScreen(editor: model.editor, title: model.account?.name ?? "All Transactions", balance: model.account?.balance,
                                    rows: model.rows, ledger: model.ledger, search: $model.search)

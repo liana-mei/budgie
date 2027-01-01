@@ -35,7 +35,28 @@ struct RegisterScreen: View {
 
     private static let newRow = "new"
 
+    /// Without any colors, the names line up with the heading.
+    private var showsDots: Bool { ledger.categories.values.contains { $0.color != nil } }
+
     var body: some View {
+        HStack(spacing: 0) {
+            register
+            if editor.newCategory != nil {
+                Divider()
+                NewCategoryPanel(form: Binding { editor.newCategory?.form ?? CategoryForm() } set: { editor.newCategory?.form = $0 }, ledger: ledger,
+                                 ledgerUndo: nil, add: editor.addCategory, cancel: editor.closeNewCategory)
+            }
+        }
+        .background(theme.page)
+        .searchable(text: $search, prompt: "Payee, category or amount")
+        // Other apps can read a window's title, so it never holds an account name.
+        .navigationTitle("Register")
+        .toolbar(removing: .title)
+        .onAppear { editor.undoManager = undoManager }
+        .onChange(of: undoManager) { editor.undoManager = undoManager }
+    }
+
+    private var register: some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(theme.title).foregroundStyle(theme.text).lineLimit(1)
@@ -45,8 +66,9 @@ struct RegisterScreen: View {
             }
             .padding()
             GeometryReader { space in
-                let widths = RegisterColumnWidths(width: space.size.width, showsAccount: balance == nil, columns: columns,
-                                                  dateWidth: theme.ledgerWidth(dates.longest), changes: columnChanges)
+                // The columns keep their widths beside the panel, so nothing jumps or gets cut short.
+                let widths = RegisterColumnWidths(width: space.size.width + (editor.newCategory == nil ? 0 : NewCategoryPanel.width),
+                                                  showsAccount: balance == nil, columns: columns, dateWidth: theme.ledgerWidth(dates.longest), changes: columnChanges)
                 VStack(spacing: 0) {
                     RegisterHeadings(widths: widths, visible: space.size.width, scrolled: scrolled, changes: $columnChanges)
                     Divider()
@@ -54,14 +76,6 @@ struct RegisterScreen: View {
                 }
             }
         }
-        .background(theme.page)
-        .searchable(text: $search, prompt: "Payee, category or amount")
-        // Other apps can read a window's title, so it never holds an account name.
-        .navigationTitle("Register")
-        .toolbar(removing: .title)
-        .sheet(item: $editor.newCategory) { _ in NewCategorySheet(editor: editor) }
-        .onAppear { editor.undoManager = undoManager }
-        .onChange(of: undoManager) { editor.undoManager = undoManager }
     }
 
     // MARK: List
@@ -128,7 +142,7 @@ struct RegisterScreen: View {
             cell(dates.text(row.date), widths[.date])
             if balance == nil { cell(row.account, widths[.account]) }
             cell(row.payee, widths[.payee])
-            cell(row.detail, widths[.category])
+            category(row, widths[.category])
             cell(row.memo, widths[.memo])
             if columns == .signed {
                 amount(row.amount.dollars, row.amount, widths[.signed])
@@ -157,6 +171,16 @@ struct RegisterScreen: View {
 
     private func cell(_ text: String, _ width: CGFloat) -> some View {
         Text(text).font(theme.ledger).foregroundStyle(theme.text).lineLimit(1).help(text).frame(width: width, alignment: .leading)
+    }
+
+    /// Just the names, to save space. Pointing at them shows where they are nested.
+    private func category(_ row: RegisterRow, _ width: CGFloat) -> some View {
+        HStack(spacing: 6) {
+            if showsDots { CategoryDots(colors: row.colors) }
+            Text(row.detail).font(theme.ledger).foregroundStyle(theme.text).lineLimit(1)
+        }
+        .help(row.fullDetail)
+        .frame(width: width, alignment: .leading)
     }
 
     private func amount(_ text: String, _ money: Money, _ width: CGFloat) -> some View {
@@ -210,7 +234,7 @@ private struct RegisterHeadings: View {
 extension RegisterRow {
     /// Every word must appear somewhere in the row. Amounts match with or without the dollar sign and commas.
     func matches(_ search: String, dates: DateStyle = .init()) -> Bool {
-        let places = [date.text, dates.text(date), account, payee, memo, detail, amount.size, amount.size.filter { $0 != "," }]
+        let places = [date.text, dates.text(date), account, payee, memo, fullDetail, amount.size, amount.size.filter { $0 != "," }]
         return search.split(whereSeparator: \.isWhitespace).allSatisfy { word in
             places.contains { $0.localizedStandardContains(String(word)) }
         }

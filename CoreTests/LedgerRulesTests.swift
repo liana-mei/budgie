@@ -33,15 +33,10 @@ final class LedgerRulesTests: XCTestCase {
         XCTAssertTrue(ledger.transactions.isEmpty, line: line)
     }
 
-    func testUnbalancedCannotBeMadeOrEdited() throws {
+    func testUnbalancedCannotBeMade() throws {
         refused(.unbalanced) { _ = try make(.account(checking.id, cents(-500)), .category(food.id, cents(499))) }
         refused(.tooFewLines) { _ = try make(.account(checking.id, .zero)) }
         refused(.tooFewLines) { _ = try LedgerTransaction(date: day, payee: "Fake Payee", account: checking.id, splits: []) }
-
-        var entry = try make(.account(checking.id, cents(-500)), .category(food.id, cents(500)))
-        let before = entry.lines
-        refused(.unbalanced) { try entry.setLines([.account(checking.id, cents(-500)), .category(food.id, cents(1))]) }
-        XCTAssertEqual(entry.lines, before)
     }
 
     func testHugeAmountsAreRefusedNotCrashes() throws {

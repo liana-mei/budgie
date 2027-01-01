@@ -66,6 +66,11 @@ final class FakeLedgerModel: ObservableObject {
         today: { .today() },
         report: { [weak self] in self?.notice = $0 })
 
+    private(set) lazy var categoryEditor = CategoryEditor(
+        ledger: { [weak self] in self?.ledger ?? Ledger() },
+        save: { [weak self] in try self?.save($0) },
+        record: { [weak self] in self?.editor.canUndo($0) })
+
     private var dates: DateStyle { UserDefaults.standard.string(forKey: DateStyle.settingName).flatMap(DateStyle.init) ?? DateStyle() }
 
     /// The lists built here show dates, so they are built again.
@@ -97,7 +102,7 @@ final class FakeLedgerModel: ObservableObject {
 
     /// Goes there unless a half-typed row needs fixing first.
     func go(to new: Screen) {
-        if editor.leave() { screen = new }
+        if editor.leave(), categoryEditor.leave() { screen = new }
     }
 
     /// A form is open, so nothing else may start until it is finished.
@@ -105,7 +110,8 @@ final class FakeLedgerModel: ObservableObject {
 
     func newTransaction() {
         guard !isAsking else { return }
-        if screen == .settings { go(to: .allTransactions) }
+        if screen.isInSettings { go(to: .allTransactions) }
+        guard !screen.isInSettings else { return }
         search = ""
         editor.beginNew()
     }
@@ -175,6 +181,7 @@ final class FakeLedgerModel: ObservableObject {
             }
             // The undo steps belong to the old data. A restore that fails keeps them.
             editor.reset()
+            categoryEditor.reset()
         }
     }
 
@@ -269,6 +276,7 @@ final class FakeLedgerModel: ObservableObject {
         // A restore can bring back a ledger without the account on screen.
         if case .account(let id) = screen, ledger.accounts[id] == nil { screen = .allTransactions }
         loadRegister()
+        categoryEditor.refresh()
     }
 
     // MARK: Register
@@ -287,7 +295,7 @@ final class FakeLedgerModel: ObservableObject {
         case .account(let id):
             register = ledger.register(for: id)
             editor.account = id
-        case .settings:
+        case .settings, .categories:
             register = []
         }
         filterRows()

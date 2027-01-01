@@ -1,0 +1,62 @@
+/// The colors a category can have. The names are saved, so never change them. Screens/Theme.swift says how each one looks.
+public enum CategoryColor: String, CaseIterable, Hashable, Sendable {
+    case sky, cobalt, lagoon, forest, moss, gold, amber, brick, rose, plum, violet, cocoa
+}
+
+/// A category together with what depends on where it is nested.
+public struct CategoryPlace: Identifiable, Hashable, Sendable, Redacted {
+    public let category: BudgetCategory
+    /// How many categories it is inside.
+    public let depth: Int
+    /// Such as "Food › Groceries".
+    public let path: String
+    /// Its own color, or the closest one above it.
+    public let color: CategoryColor?
+    /// Just the name, or the path if another category has the same name.
+    public let label: String
+
+    public var id: RecordID<BudgetCategory> { category.id }
+}
+
+extension Ledger {
+    /// Every category you made, archived ones too, each followed by the ones inside it. Spending comes before income.
+    public func categoryTree() -> [CategoryPlace] {
+        let own = categories.values.filter { !$0.isBuiltIn }
+        let inside = Dictionary(grouping: own, by: \.parent).mapValues { $0.sorted(by: BudgetCategory.comesFirst) }
+        let uses = Dictionary(grouping: own) { $0.name.lowercased() }.mapValues(\.count)
+        var places: [CategoryPlace] = []
+        func add(_ category: BudgetCategory, inside outer: CategoryPlace?) {
+            let path = outer.map { "\($0.path) › \(category.name)" } ?? category.name
+            let place = CategoryPlace(category: category, depth: outer.map { $0.depth + 1 } ?? 0, path: path, color: category.color ?? outer?.color,
+                                      label: uses[category.name.lowercased(), default: 0] > 1 ? path : category.name)
+            places.append(place)
+            for inner in inside[category.id] ?? [] { add(inner, inside: place) }
+        }
+        let top = inside[nil] ?? []
+        for category in top where category.kind != .income { add(category, inside: nil) }
+        for category in top where category.kind == .income { add(category, inside: nil) }
+        return places
+    }
+
+    /// What to call a category where its place isn't shown. Empty if it doesn't exist.
+    public func label(of id: RecordID<BudgetCategory>) -> String {
+        categoryTree().first { $0.id == id }?.label ?? categories[id]?.name ?? ""
+    }
+
+    /// The categories beside each other in one place, in order.
+    public func siblings(under parent: RecordID<BudgetCategory>?, isIncome: Bool) -> [BudgetCategory] {
+        categories.values.filter { !$0.isBuiltIn && $0.parent == parent && ($0.kind == .income) == isIncome }.sorted(by: BudgetCategory.comesFirst)
+    }
+
+    /// Everything inside a category, however deep.
+    public func descendants(of id: RecordID<BudgetCategory>) -> [BudgetCategory] {
+        siblings(under: id, isIncome: categories[id]?.kind == .income).flatMap { [$0] + descendants(of: $0.id) }
+    }
+}
+
+extension BudgetCategory {
+    /// Ones with the same position are in name order. The ID breaks any tie left, so every device shows the same order.
+    fileprivate static func comesFirst(_ a: BudgetCategory, _ b: BudgetCategory) -> Bool {
+        (a.position, a.name.lowercased(), a.id.uuid.uuidString) < (b.position, b.name.lowercased(), b.id.uuid.uuidString)
+    }
+}

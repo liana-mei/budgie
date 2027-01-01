@@ -15,6 +15,8 @@ public enum LedgerError: Error, Hashable, CaseIterable, Sendable {
     case archivedAccount
     case archivedCategory
     case idAlreadyUsed
+    case categoryInsideItself
+    case mixedCategoryKinds
 
     public var message: String {
         switch self {
@@ -33,6 +35,8 @@ public enum LedgerError: Error, Hashable, CaseIterable, Sendable {
         case .archivedAccount: "The account is archived."
         case .archivedCategory: "The category is archived."
         case .idAlreadyUsed: "That record already exists."
+        case .categoryInsideItself: "A category can't go inside itself."
+        case .mixedCategoryKinds: "Income and spending categories can't go inside each other."
         }
     }
 }
