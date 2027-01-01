@@ -233,9 +233,7 @@ private struct ColorPicks: View {
     }
 
     private func swatch(_ choice: CategoryColor) -> some View {
-        circle(choice.hex == nil ? choice.rawValue.capitalized : choice.rawValue, isChosen: color == choice) { color = choice } content: {
-            Circle().fill(theme.category(choice)).overlay { if choice.hex != nil { Circle().strokeBorder(theme.line) } }
-        }
+        circle(choice.name, isChosen: color == choice) { color = choice } content: { ColorCircle(color: choice) }
     }
 
     private func circle(_ name: String, isChosen: Bool, choose: @escaping () -> Void, @ViewBuilder content: () -> some View) -> some View {

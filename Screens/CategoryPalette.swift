@@ -78,10 +78,7 @@ struct CategoryPaletteRow: View {
         VStack(alignment: .leading, spacing: 10) {
             LabeledContent {
                 if typing.text == nil {
-                    HStack(spacing: 12) {
-                        if palette.colors.isEmpty { Text("Standard").foregroundStyle(theme.quiet) }
-                        TextButton("Edit") { typing.begin(palette) }.accessibilityLabel("Edit Category Colors")
-                    }
+                    TextButton("Edit") { typing.begin(palette) }.accessibilityLabel("Edit Category Colors")
                 } else {
                     HStack {
                         TextButton("Cancel") { typing.cancel() }
@@ -101,16 +98,14 @@ struct CategoryPaletteRow: View {
                     .onSubmit { save() }
                     .onExitCommand { typing.cancel() }
                 if let problem = typing.problem { Text(problem).foregroundStyle(theme.moneyOut) }
-            } else if !palette.colors.isEmpty {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 12, alignment: .leading)], alignment: .leading, spacing: 8) {
-                    ForEach(palette.colors, id: \.self) { color in
-                        HStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 3).fill(theme.category(color))
-                                .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(theme.line) }
-                                .frame(width: 14, height: 14)
-                            Text(color.rawValue).fixedSize()
-                        }
-                        .accessibilityElement(children: .combine)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: theme.scaled(18), maximum: theme.scaled(18)), spacing: 10)], alignment: .leading, spacing: 10) {
+                    ForEach(palette.choices, id: \.self) { color in
+                        ColorCircle(color: color)
+                            .frame(width: theme.scaled(18), height: theme.scaled(18))
+                            .help(color.name)
+                            .accessibilityElement()
+                            .accessibilityLabel(color.name)
                     }
                 }
             }

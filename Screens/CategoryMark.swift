@@ -10,8 +10,8 @@ enum CategoryLook: String, CaseIterable, Identifiable {
     var id: Self { self }
     var name: String {
         switch self {
-        case .badges: "Colored badges"
-        case .dots: "Dots beside the name"
+        case .badges: "Badges"
+        case .dots: "Dots"
         }
     }
 }
@@ -46,6 +46,22 @@ struct CategoryMark: View {
     }
 }
 
+/// A color to pick from or look at.
+struct ColorCircle: View {
+    @Environment(\.theme) private var theme
+    let color: CategoryColor
+
+    var body: some View {
+        // Your own color could be as pale as the page.
+        Circle().fill(theme.category(color)).overlay { if color.hex != nil { Circle().strokeBorder(theme.line) } }
+    }
+}
+
+extension CategoryColor {
+    /// Such as "Sky", or the hex code of your own color.
+    var name: String { hex == nil ? rawValue.capitalized : rawValue }
+}
+
 /// The colored dots beside a category's name.
 struct CategoryDots: View {
     static let size: CGFloat = 8
@@ -57,9 +73,7 @@ struct CategoryDots: View {
         HStack(spacing: 3) {
             // More than a few would push the names out of the column.
             ForEach(colors.prefix(3), id: \.self) { color in
-                Circle().fill(theme.category(color))
-                    // Your own color could be as pale as the page.
-                    .overlay { if color.hex != nil { Circle().strokeBorder(theme.line) } }
+                ColorCircle(color: color)
                     .frame(width: Self.size, height: Self.size)
             }
         }

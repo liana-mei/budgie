@@ -33,6 +33,7 @@ final class OwnThemesTests: XCTestCase {
         XCTAssertEqual(editor.open, accent)
         editor.set(accent, editor.hex(accent))
         editor.set(.ledger, .serif)
+        editor.type(name: "Fake Theme")
         XCTAssertEqual(editor.pick, .ready(.nord))
         XCTAssertEqual(editor.own.all, [])
 

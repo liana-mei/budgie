@@ -6,6 +6,7 @@ import SwiftUI
 struct ThemeControls: View {
     @Environment(\.theme) private var theme
     @ObservedObject var editor: ThemeEditor
+    @FocusState private var isNaming: Bool
 
     var body: some View {
         LabeledContent("Theme") {
@@ -60,6 +61,8 @@ struct ThemeControls: View {
                 TextField("Name", text: Binding { editor.typedName ?? current.name } set: { if $0 != editor.typedName ?? current.name { editor.type(name: $0) } })
                     .labelsHidden()
                     .multilineTextAlignment(.trailing)
+                    .focused($isNaming)
+                    .onChange(of: isNaming) { if !isNaming { editor.finishName() } }
                     .onSubmit { editor.finishName() }
                     .onExitCommand { editor.finishName() }
             }

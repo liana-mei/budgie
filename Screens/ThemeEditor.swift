@@ -84,9 +84,11 @@ final class ThemeEditor: ObservableObject {
     }
 
     func type(name text: String) {
+        // Ready-made themes keep their names.
+        guard let current else { return }
         typedName = text
         guard let name = OwnThemes.clean(text) else { return problem = "Enter a name." }
-        guard !own.isTaken(name, besides: current?.id) else { return problem = "Another theme has this name." }
+        guard !own.isTaken(name, besides: current.id) else { return problem = "Another theme has this name." }
         problem = nil
         change { $0.name = name }
     }
