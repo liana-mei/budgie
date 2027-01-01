@@ -18,7 +18,7 @@ struct FakeLedgerView: View {
                     // Any other problem means the data is fine, so restoring over it would only lose changes.
                     if problem.canRecover {
                         backupMenu
-                        Button("Restore from Export…") { model.chooseExportToRestore() }
+                        TextButton("Restore from Export…") { model.chooseExportToRestore() }
                     }
                 }
             } else {
@@ -118,9 +118,9 @@ private struct PassphraseSheet: View {
         .formStyle(.grouped)
         .frame(width: 420)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.stopAsking() } }
+            ToolbarItem(placement: .cancellationAction) { TextButton("Cancel") { model.stopAsking() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button(isExport ? "Export" : "Restore") { model.passphraseEntered() }.disabled(!canContinue)
+                TextButton(isExport ? "Export" : "Restore") { model.passphraseEntered() }.disabled(!canContinue)
             }
         }
     }

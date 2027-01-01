@@ -10,17 +10,17 @@ struct SettingsScreen: View {
     var body: some View {
         Form {
             Section("Display") {
-                Picker("Amounts", selection: $columns) {
-                    ForEach(AmountColumns.allCases) { Text($0.name) }
+                LabeledContent("Amounts") {
+                    ThemedPicker(name: "Amounts", groups: [.init(options: AmountColumns.allCases.map { ($0.name, $0) })], selection: $columns)
                 }
             }
 
             Section {
                 LabeledContent("Save an encrypted copy") {
-                    Button("Export…") { model.chooseWhereToExport() }
+                    TextButton("Export…") { model.chooseWhereToExport() }
                 }
                 LabeledContent("Bring back an encrypted copy") {
-                    Button("Restore from Export…") { model.chooseExportToRestore() }
+                    TextButton("Restore from Export…") { model.chooseExportToRestore() }
                 }
             } header: {
                 Text("Encrypted Export")
@@ -34,7 +34,7 @@ struct SettingsScreen: View {
                 }
                 ForEach(model.backups) { backup in
                     LabeledContent {
-                        Button("Restore…") { model.backupToRestore = backup }
+                        TextButton("Restore…") { model.backupToRestore = backup }
                             .accessibilityLabel("Restore backup from \(backup.when)")
                     } label: {
                         Text(backup.when)

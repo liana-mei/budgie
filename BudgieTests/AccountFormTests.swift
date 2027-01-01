@@ -1,4 +1,6 @@
+import AppKit
 import BudgieCore
+import SwiftUI
 import XCTest
 
 final class AccountFormTests: XCTestCase {
@@ -106,6 +108,39 @@ final class AccountFormTests: XCTestCase {
         undo.redo()
         undo.redo()
         XCTAssertEqual(ledger.accounts[old.id]?.isArchived, true)
+    }
+
+    /// The note and the dropdown are Mac views, so this checks the real form, not just the code for it.
+    @MainActor func testTheTypeNoteAndDropdown() throws {
+        for form in [AccountForm(today: today), AccountForm(editing: Account(name: "Fake Savings", kind: .savings), today: today)] {
+            var chosen = form
+            let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 440, height: 420), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: AccountSheet(form: Binding { chosen } set: { chosen = $0 }, save: {}, cancel: {}))
+            RunLoop.main.run(until: .now + 0.3)
+            func all<V: NSView>(_ kind: V.Type, in view: NSView) -> [V] { [view as? V].compactMap { $0 } + view.subviews.flatMap { all(kind, in: $0) } }
+            let root = try XCTUnwrap(window.contentView), frame = try XCTUnwrap(root.superview)
+
+            let note = try XCTUnwrap(all(HoverArea.Area.self, in: root).first)
+            XCTAssertTrue(note.note.text.contains("can't be changed"))
+            XCTAssertGreaterThan(note.bounds.width, 15)
+            XCTAssertFalse(note.trackingAreas.isEmpty)
+            let middle = note.convert(CGPoint(x: note.bounds.midX, y: note.bounds.midY), to: nil)
+            XCTAssertTrue(frame.hitTest(frame.convert(middle, from: nil)) === note, "Nothing covers it")
+
+            let menus = all(NSPopUpButton.self, in: root)
+            XCTAssertEqual(menus.count, form.purpose == .add ? 1 : 0)
+            if let menu = menus.first {
+                XCTAssertEqual(menu.titleOfSelectedItem, "Checking")
+                for item in menu.itemArray {
+                    XCTAssertEqual(item.attributedTitle?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont, Theme().bodyField)
+                }
+                menu.select(menu.itemArray.first { $0.title == "Loan" })
+                _ = menu.sendAction(menu.action, to: menu.target)
+                XCTAssertEqual(chosen.kind, .loan)
+            }
+            window.contentView = nil
+        }
     }
 
     func testUpdatingABalance() throws {

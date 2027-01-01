@@ -53,13 +53,9 @@ struct Theme: Sendable {
     var selection: Color { color(selectionShade) }
     var line: Color { color(lineShade) }
 
-    /// The ledger font and text color again, for the Mac text boxes in the row being typed.
-    var ledgerField: NSFont {
-        // By face, because asking macOS for a light weight can pick an even thinner one.
-        if case .named(let family) = ledgerFace, Self.isInstalled(family),
-           let font = NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: family, .face: "Light"]), size: baseSize) { return font }
-        return .monospacedSystemFont(ofSize: baseSize, weight: .light)
-    }
+    /// The ledger and body fonts and the text color again, for the parts that are Mac views, such as text boxes and dropdowns.
+    var ledgerField: NSFont { field(ledgerFace, "Light", .light) }
+    var bodyField: NSFont { field(headerFace, "Regular", .regular) }
     var fieldText: NSColor { nsColor(textShade) }
 
     /// For a balance, where only owing money stands out.
@@ -74,6 +70,13 @@ struct Theme: Sendable {
         case .serif: .system(size: size, design: .serif)
         case .named(let name): Self.isInstalled(name) ? .custom(name, size: size) : .system(size: size, design: .monospaced)
         }
+    }
+
+    private func field(_ face: Typeface, _ weightName: String, _ weight: NSFont.Weight) -> NSFont {
+        // By name, because asking macOS for a light weight can pick an even thinner one.
+        if case .named(let family) = face, Self.isInstalled(family),
+           let font = NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: family, .face: weightName]), size: baseSize) { return font }
+        return .monospacedSystemFont(ofSize: baseSize, weight: weight)
     }
 
     private func color(_ shade: Shade) -> Color { Color(nsColor: nsColor(shade)) }

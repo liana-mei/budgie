@@ -45,8 +45,9 @@ final class RegisterColumnWidthsTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(ColumnChanges(rawValue: changes.rawValue)), changes)
         XCTAssertNil(ColumnChanges(rawValue: "not widths"))
         // Damaged numbers still give a usable register.
-        let odd = try XCTUnwrap(ColumnChanges(rawValue: #"{"date-payee-category-memo-signed-balance":{"payee":-9e9,"memo":9e9,"other":5}}"#))
+        let odd = try XCTUnwrap(ColumnChanges(rawValue: #"{"date-payee-category-memo-signed-balance":{"payee":-9e9,"memo":1e100,"date":9e3,"other":5}}"#))
         let widths = RegisterColumnWidths(width: 900, showsAccount: false, columns: .signed, changes: odd)
         XCTAssertEqual(total(widths), total(start), accuracy: 0.01)
+        for column in widths.columns { XCTAssertLessThan(widths[column], 900) }
     }
 }

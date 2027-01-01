@@ -40,21 +40,16 @@ struct AccountSheet: View {
         .font(theme.body)
         .frame(width: 440)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
-            ToolbarItem(placement: .confirmationAction) { Button(form.purpose == .add ? "Add" : "Save", action: save) }
+            ToolbarItem(placement: .cancellationAction) { TextButton("Cancel", action: cancel) }
+            ToolbarItem(placement: .confirmationAction) { TextButton(form.purpose == .add ? "Add" : "Save", action: save) }
         }
     }
 
     private var kinds: some View {
         LabeledContent {
-            Picker("Type", selection: $form.kind) {
-                ForEach([("Cash", Account.Group.cash), ("Credit", .credit), ("Tracking", .tracking)], id: \.0) { name, group in
-                    Section(name) {
-                        ForEach(Account.Kind.allCases.filter { $0.group == group }, id: \.self) { Text($0.title) }
-                    }
-                }
-            }
-            .labelsHidden()
+            ThemedPicker(name: "Type", groups: [("Cash", Account.Group.cash), ("Credit", .credit), ("Tracking", .tracking)].map { name, group in
+                .init(name: name, options: Account.Kind.allCases.filter { $0.group == group }.map { ($0.title, $0) })
+            }, selection: $form.kind)
         } label: {
             typeLabel("Choose carefully. The type can't be changed later, because it decides how this account's transactions count in your budget.")
         }
@@ -68,14 +63,11 @@ struct AccountSheet: View {
         move or delete its other transactions in All Transactions, and archive it.
         """
 
-    /// Hovering over the symbol explains why the type is fixed. VoiceOver reads the same words.
+    /// Pointing at the symbol explains why the type is fixed. VoiceOver reads the same words.
     private func typeLabel(_ text: String) -> some View {
         HStack(spacing: 6) {
             Text("Type")
-            Image(systemName: "exclamationmark.triangle")
-                .foregroundStyle(theme.moneyOut)
-                .help(text)
-                .accessibilityLabel(text)
+            HoverNote(text: text)
         }
     }
 

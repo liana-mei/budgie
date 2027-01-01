@@ -34,7 +34,8 @@ struct ColumnChanges: RawRepresentable, Equatable {
 
     init?(rawValue: String) {
         guard let all = try? JSONDecoder().decode([String: [String: Double]].self, from: Data(rawValue.utf8)) else { return nil }
-        self.all = all
+        // Dragging can't get near this. Anything larger is damage, and could stop the register from drawing.
+        self.all = all.mapValues { $0.filter { abs($0.value) <= 10_000 } }
     }
 
     var rawValue: String {

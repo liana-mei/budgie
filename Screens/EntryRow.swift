@@ -83,8 +83,8 @@ struct EntryRow: View {
     private var footer: some View {
         HStack(spacing: RegisterColumnWidths.gap) {
             Spacer()
-            Button("Cancel") { editor.cancel() }
-            Button("Save") { editor.commit() }
+            TextButton("Cancel") { editor.cancel() }
+            TextButton("Save") { editor.commit() }
         }
         .font(theme.body)
         .controlSize(.small)
@@ -183,8 +183,8 @@ struct NewCategorySheet: View {
         .font(theme.body)
         .frame(width: 400)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editor.closeNewCategory() } }
-            ToolbarItem(placement: .confirmationAction) { Button("Add") { editor.addCategory() } }
+            ToolbarItem(placement: .cancellationAction) { TextButton("Cancel") { editor.closeNewCategory() } }
+            ToolbarItem(placement: .confirmationAction) { TextButton("Add") { editor.addCategory() } }
         }
     }
 
