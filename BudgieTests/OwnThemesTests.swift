@@ -25,40 +25,59 @@ final class OwnThemesTests: XCTestCase {
     }
 
     @MainActor
-    func testEditingAReadyMadeThemeMakesACopy() throws {
-        let settings = try settings(), editor = ThemeEditor(settings: settings)
+    func testChangingAReadyMadeThemeMakesACopy() throws {
+        let settings = try settings(), editor = ThemeEditor(settings: settings), accent = ThemeEditor.Dot(part: .accent, isDark: false)
         editor.choose(.ready(.nord))
-        editor.edit()
-        let copy = try XCTUnwrap(editor.current)
-        XCTAssertEqual(copy.name, "Nord copy")
-        XCTAssertEqual(copy.theme().pageShade, ThemeChoice.nord.theme().pageShade)
-        XCTAssertEqual(copy.theme().categoryShades, ThemeChoice.nord.theme().categoryShades)
-
-        // Nothing was changed, so nothing is left behind.
-        editor.close()
+        // Opening a color, or setting what is already there, changes nothing.
+        editor.toggle(accent)
+        XCTAssertEqual(editor.open, accent)
+        editor.set(accent, editor.hex(accent))
+        editor.set(.ledger, .serif)
         XCTAssertEqual(editor.pick, .ready(.nord))
         XCTAssertEqual(editor.own.all, [])
 
-        editor.edit()
-        editor.set(.accent, .init(light: 0x112233, dark: 0xAABBCC))
+        editor.set(accent, 0x112233)
+        XCTAssertEqual(editor.open, accent, "Stays open, so it can be changed again")
+        editor.set(accent, 0x112244)
+        editor.set(.init(part: .accent, isDark: true), 0xAABBCC)
         editor.set(.headings, .serif)
-        editor.set(.ledger, .serif)
-        editor.close()
+        XCTAssertEqual(editor.own.all.map(\.name), ["Nord copy"])
         let kept = ThemeEditor(settings: settings)
         XCTAssertEqual(kept.pick, editor.pick)
         XCTAssertEqual(kept.own, editor.own)
-        let theme = kept.own.theme(kept.pick, .large)
-        XCTAssertEqual(theme.accentShade, .init(light: 0x112233, dark: 0xAABBCC))
+        let theme = kept.own.theme(kept.pick, .large), nord = ThemeChoice.nord.theme()
+        XCTAssertEqual(theme.accentShade, .init(light: 0x112244, dark: 0xAABBCC))
+        XCTAssertEqual(theme.pageShade, nord.pageShade)
+        XCTAssertEqual(theme.categoryShades, nord.categoryShades)
         XCTAssertEqual(theme.headerFace, .serif)
         XCTAssertNotEqual(theme.ledgerFace, .serif, "Its digits aren't all equally wide")
         XCTAssertEqual(theme.baseSize, 15)
-        XCTAssertEqual(ThemeChoice.nord.theme().accentShade, ThemeEditor(settings: settings).own.theme(.ready(.nord)).accentShade)
+        XCTAssertNotEqual(nord.accentShade, theme.accentShade)
+
+        editor.toggle(accent)
+        XCTAssertNil(editor.open)
+        editor.toggle(accent)
+        editor.choose(.ready(.nord))
+        XCTAssertNil(editor.open)
+        XCTAssertEqual(editor.own.all.count, 1, "Your copy stays")
+    }
+
+    func testThePreviewShowsOneSide() {
+        let theme = ThemeChoice.gruvbox.theme()
+        for (side, other) in [(\Theme.Shade.light, \Theme.Shade.dark), (\.dark, \.light)] {
+            let half = theme.showing(side)
+            for part in ThemePart.allCases {
+                XCTAssertEqual(half[keyPath: part.shade][keyPath: side], theme[keyPath: part.shade][keyPath: side])
+                XCTAssertEqual(half[keyPath: part.shade][keyPath: other], theme[keyPath: part.shade][keyPath: side])
+            }
+            XCTAssertEqual(half.categoryShades[.sky]?[keyPath: other], theme.categoryShades[.sky]?[keyPath: side])
+        }
     }
 
     @MainActor
     func testNamesDuplicatesAndDeleting() throws {
         let editor = ThemeEditor(settings: try settings())
-        editor.edit()
+        editor.duplicate()
         editor.type(name: "  Fake   Theme ")
         XCTAssertEqual(editor.current?.name, "Fake Theme")
         for (bad, problem) in [("  ", "Enter a name."), ("gruvbox", "Another theme has this name.")] {
@@ -78,21 +97,19 @@ final class OwnThemesTests: XCTestCase {
         editor.delete()
         XCTAssertEqual(editor.own.all.count, 3)
         XCTAssertEqual(editor.pick, .ready(.grey))
-        XCTAssertFalse(editor.isOpen)
         XCTAssertEqual(OwnThemes.clean(String(repeating: "a", count: 90))?.count, OwnTheme.longestName)
     }
 
     @MainActor
     func testThemeFiles() throws {
         let editor = ThemeEditor(settings: try settings())
-        editor.edit()
+        editor.set(.init(part: .page, isDark: false), 0xFFF0E0)
         editor.type(name: "Fake Theme")
-        editor.set(.page, .init(light: 0xFFF0E0, dark: 0x102030))
         let made = try XCTUnwrap(editor.current), file = try made.file(.large)
         let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: file) as? [String: Any]).keys
         XCTAssertEqual(Set(keys), ["name", "textSize", "colors", "fonts"], "Nothing else goes in a file")
 
-        editor.open(file)
+        editor.openFile(file)
         let opened = try XCTUnwrap(editor.current)
         XCTAssertEqual(editor.own.all.count, 2, "Never replaces one you have")
         XCTAssertEqual(opened.name, "Fake Theme 2")
@@ -103,7 +120,7 @@ final class OwnThemesTests: XCTestCase {
         let text = String(decoding: file, as: UTF8.self)
         for bad in ["", "{}", text.replacingOccurrences(of: "#FFF0E0", with: "#FFF0"), text.replacingOccurrences(of: "\"page\"", with: "\"other\""),
                     text.replacingOccurrences(of: "Fake Theme", with: " "), text + String(repeating: " ", count: OwnTheme.largestFile)] {
-            editor.open(Data(bad.utf8))
+            editor.openFile(Data(bad.utf8))
             XCTAssertNotNil(editor.fileProblem)
             XCTAssertEqual(editor.current, opened, "Nothing changes")
         }
@@ -121,8 +138,9 @@ final class OwnThemesTests: XCTestCase {
         let editor = ThemeEditor(settings: settings)
         XCTAssertEqual(editor.own.all, [])
         XCTAssertEqual(editor.own.theme(editor.pick).pageShade, Theme().pageShade)
-        editor.edit()
-        XCTAssertEqual(editor.pick, .ready(.grey))
+        XCTAssertEqual(editor.shown.name, "Grey")
+        editor.set(.init(part: .text, isDark: false), 0x101010)
+        XCTAssertEqual(editor.current?.name, "Grey copy")
         XCTAssertNil(ThemePick(rawValue: "other"))
     }
 

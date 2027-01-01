@@ -132,6 +132,15 @@ struct Theme: Sendable {
         return [pageShade, selectionShade].flatMap { page in colors.map { $0.over(page, strength) } }
     }
 
+    /// The same theme showing only its light or its dark colors, whatever the app is using. For the preview.
+    func showing(_ side: KeyPath<Shade, UInt32>) -> Theme {
+        func only(_ shade: Shade) -> Shade { Shade(light: shade[keyPath: side], dark: shade[keyPath: side]) }
+        var new = self
+        for part in ThemePart.allCases { new[keyPath: part.shade] = only(self[keyPath: part.shade]) }
+        new.categoryShades = categoryShades.mapValues(only)
+        return new
+    }
+
     /// A length that grows and shrinks with the text.
     func scaled(_ length: CGFloat) -> CGFloat { (length * scale).rounded() }
     var scale: CGFloat { baseSize / 13 }
@@ -237,6 +246,13 @@ extension Binding where Value == UInt32 {
                 $0 << 8 | UInt32((Swift.min(Swift.max($1, 0), 1) * 255).rounded())
             }
         }
+    }
+}
+
+extension UInt32 {
+    /// A color by its number, outside any theme. For the dots that show what a theme's colors are.
+    var swatch: some View {
+        Circle().fill(Binding.constant(self).asColor.wrappedValue)
     }
 }
 

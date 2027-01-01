@@ -148,7 +148,7 @@ private struct UseLines: View {
     }
 }
 
-struct NameBox: View {
+private struct NameBox: View {
     @Environment(\.theme) private var theme
     let text: String
     let ledgerUndo: UndoManager?

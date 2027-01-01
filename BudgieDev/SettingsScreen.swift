@@ -58,23 +58,24 @@ private struct DisplaySettings: View {
     @StateObject private var typingColors = CategoryPaletteTyping()
 
     var body: some View {
-        HStack(spacing: 0) {
-            form
-            if editor.isOpen, let own = editor.current {
-                Divider()
-                ThemePanel(editor: editor, own: own).id(own.id)
-            }
+        HStack(alignment: .top, spacing: 0) {
+            form.frame(minWidth: 340, maxWidth: theme.scaled(410))
+            ThemePreview()
+                .frame(minWidth: 260, maxWidth: .infinity, maxHeight: theme.scaled(560))
+                .padding([.vertical, .trailing], 20)
         }
-        .onDisappear { editor.close() }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private var form: some View {
         Form {
             Section {
+                ThemeControls(editor: editor)
+            }
+            Section {
                 LabeledContent("Mode") {
                     ThemedPicker(name: "Mode", groups: [.init(options: ThemeMode.allCases.map { ($0.name, $0) })], selection: $mode)
                 }
-                ThemePicker(editor: editor, size: size)
                 LabeledContent("Text size") {
                     ThemedPicker(name: "Text size", groups: [.init(options: TextSize.allCases.map { ($0.name, $0) })], selection: $size)
                 }

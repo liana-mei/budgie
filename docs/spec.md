@@ -379,8 +379,9 @@ All styling comes from one theme: base font size, navigation, header and ledger 
 - The sidebar and the strip behind the window's buttons are themed too. The sidebar reaches the window's edges, and can be resized or hidden.
 - Category colors aren't part of a theme. The standard ones shift slightly to stand out in each theme, and your own hex colors stay exactly as you set them.
 - The ledger font must have equal-width digits so columns line up.
-- You can make your own themes in a panel on the right of the Display tab. It changes each color for light and dark, and the fonts for the sidebar, the headings and controls, and the ledger. The whole app shows each change at once.
-- Ready-made themes never change. Editing one makes a copy, which goes away again if you close it without changing anything.
+- The Display tab lists the theme in use, then each of its colors as a light and a dark dot, then the fonts for the sidebar, the headings and controls, and the ledger. Clicking a dot picks a new color or takes a hex code. The whole app shows each change at once.
+- Beside that list, a preview that stays in view shows a made-up register, half in the light colors and half in the dark ones.
+- Ready-made themes never change. Changing a color or font in one makes your own copy, which can be renamed, duplicated and deleted.
 - Your own colors are used exactly as they are. A warning marks text colors that are hard to read.
 - A theme can be saved as a file and opened again. The file holds its name, colors, fonts and the text size. Opening one always adds a new theme.
 - Theme files hold no financial data, so they can live in git.
