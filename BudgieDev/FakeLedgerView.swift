@@ -61,7 +61,7 @@ struct FakeLedgerView: View {
     }
 
     private var ledger: some View {
-        NavigationSplitView {
+        SidebarLayout {
             Sidebar(groups: model.groups, netWorth: model.netWorth, screen: Binding { model.screen } set: { model.go(to: $0) },
                     addAccount: model.addAccount, editAccount: model.editAccount)
         } detail: {

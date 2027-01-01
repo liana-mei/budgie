@@ -1,5 +1,6 @@
 import AppKit
 import BudgieCore
+import SwiftUI
 import XCTest
 
 final class ScreensTests: XCTestCase {
@@ -123,6 +124,36 @@ final class ScreensTests: XCTestCase {
             XCTAssertLessThan(font.ascender - font.descender + font.leading, theme.scaled(22), "Text fits its box")
         }
         XCTAssertEqual(ThemeChoice.grey.theme().scaled(26), 26)
+    }
+
+    /// Right up to the window's edges, with the title bar see-through so the theme shows behind it.
+    @MainActor
+    func testTheSidebarFillsItsSideOfTheWindow() throws {
+        let names = ["sidebarWidth", "showsSidebar"], saved = names.map { UserDefaults.standard.object(forKey: $0) }
+        defer { for (name, value) in zip(names, saved) { UserDefaults.standard.set(value, forKey: name) } }
+        final class Mark: NSView {}
+        struct Marked: NSViewRepresentable {
+            func makeNSView(context: Context) -> Mark { Mark() }
+            func updateNSView(_ view: Mark, context: Context) {}
+        }
+        func marks(_ view: NSView) -> [NSView] { (view is Mark ? [view] : []) + view.subviews.flatMap(marks) }
+        // The last two are damaged.
+        for (wanted, width) in [(300.0, 300.0), (10, 250), (9_000, 400), (.nan, 280)] {
+            UserDefaults.standard.set(wanted, forKey: names[0])
+            UserDefaults.standard.set(true, forKey: names[1])
+            let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 1_000, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: SidebarLayout { Marked().ignoresSafeArea() } detail: { Text("Fake") })
+            window.setContentSize(.init(width: 1_000, height: 400))
+            RunLoop.main.run(until: .now + 0.2)
+            let root = try XCTUnwrap(window.contentView), side = try XCTUnwrap(marks(root).first)
+            let frame = side.convert(side.bounds, to: root)
+            XCTAssertEqual(frame.minX, 0)
+            XCTAssertEqual(frame.width, width)
+            XCTAssertEqual(frame.height, root.bounds.height)
+            XCTAssertTrue(window.titlebarAppearsTransparent)
+            window.contentView = nil
+        }
     }
 
     @MainActor

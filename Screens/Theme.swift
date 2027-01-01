@@ -122,6 +122,8 @@ struct Theme: Sendable {
     var moneyIn: Color { color(moneyInShade) }
     var moneyOut: Color { color(moneyOutShade) }
     var banner: Color { color(bannerShade) }
+    /// For something that only catches the pointer.
+    var clear: Color { .clear }
     var sidebar: Color { color(sidebarShade) }
     var page: Color { color(pageShade) }
     var selection: Color { color(selectionShade) }

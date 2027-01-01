@@ -372,6 +372,7 @@ All styling comes from one theme: base font size, navigation, header and ledger 
 - The starting font is Azeret Mono everywhere. It's a free font you install on the Mac. If it's missing, macOS's own monospaced font stands in. Colors are greys, with blue for money in and orange for money out.
 - There are eight ready-made themes, each with light and dark colors: Grey (the starting one), High Contrast, and six based on popular editor themes: Catppuccin, Solarized, Gruvbox, Nord, Rosé Pine and Tokyo Night. Their colors are adjusted where needed, so text always has a contrast of at least 4.5.
 - The Display tab in Settings chooses the theme, the text size, and light, dark or whatever the Mac uses. Rows, boxes and panels grow with the text. These choices are kept in the app's settings, not in the ledger.
+- The sidebar and the strip behind the window's buttons are themed too. The sidebar reaches the window's edges, and can be resized or hidden.
 - Category colors aren't part of a theme. The standard ones shift slightly to stand out in each theme, and your own hex colors stay exactly as you set them.
 - The ledger font must have equal-width digits so columns line up.
 - You can make your own themes in a panel on the right of the Display tab, with a live preview, and import or export them.

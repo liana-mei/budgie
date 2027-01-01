@@ -1,3 +1,4 @@
+import AppKit
 import BudgieCore
 import SwiftUI
 
@@ -27,9 +28,21 @@ struct Sidebar: View {
     let editAccount: (RecordID<Account>) -> Void
 
     var body: some View {
+        VStack(spacing: 0) {
+            // Keeps the list out from under the title bar, where the Mac would blur it over the theme's color.
+            Rectangle().fill(theme.clear).frame(height: 1)
+            list
+        }
+        .foregroundStyle(theme.text)
+        .background(theme.sidebar)
+    }
+
+    private var list: some View {
         List(selection: selection) {
             Label("All Transactions", systemImage: "list.bullet")
                 .font(theme.navigation)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background { highlight(.allTransactions) }
                 .tag(Screen.allTransactions)
             ForEach(groups) { group in
                 // A row, not a section heading, because macOS gives headings a different right edge.
@@ -42,11 +55,13 @@ struct Sidebar: View {
                     .accessibilityAddTraits(.isHeader)
                 ForEach(group.rows) { row in
                     line(row.name, row.balance)
+                        .background { highlight(.account(row.id)) }
                         .tag(Screen.account(row.id))
                         .contextMenu { Button("Edit Account…") { editAccount(row.id) } }
                 }
             }
         }
+        .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
@@ -58,8 +73,6 @@ struct Sidebar: View {
             }
             .padding([.horizontal, .bottom])
         }
-        .background(theme.sidebar)
-        .navigationSplitViewColumnWidth(min: theme.scaled(250), ideal: theme.scaled(280))
     }
 
     /// The list can clear its selection, but some screen is always showing.
@@ -67,11 +80,21 @@ struct Sidebar: View {
         Binding { screen } set: { if let new = $0 { screen = new } }
     }
 
+    /// In the theme's colors. The bar is what stands out, because the color behind is close to the sidebar's in some themes.
+    private func highlight(_ place: Screen) -> some View {
+        RoundedRectangle(cornerRadius: 8).fill(place == screen ? theme.selection : theme.clear)
+            .overlay(alignment: .leading) {
+                if place == screen { RoundedRectangle(cornerRadius: 2).fill(theme.accent).frame(width: 3).padding(.vertical, 3) }
+            }
+            .padding(.horizontal, -8)
+            .padding(.vertical, -5)
+            .background { NoListHighlight() }
+    }
+
     private func line(_ name: String, _ balance: Money) -> some View {
         HStack {
             Text(name).font(theme.navigation).lineLimit(1)
             Spacer()
-            // Left in the list's own color, so it stays readable when the row is selected.
             Text(balance.dollars).font(theme.ledger).lineLimit(1).layoutPriority(1)
         }
         .accessibilityElement(children: .combine)
@@ -92,5 +115,24 @@ struct Sidebar: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Turns off the list's own highlight. Its arrow keys still work.
+private struct NoListHighlight: NSViewRepresentable {
+    func makeNSView(context: Context) -> Finder { Finder() }
+    func updateNSView(_ finder: Finder, context: Context) { finder.turnOff() }
+
+    final class Finder: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            turnOff()
+        }
+
+        func turnOff() {
+            var view = superview
+            while let current = view, !(current is NSTableView) { view = current.superview }
+            if let list = view as? NSTableView, list.selectionHighlightStyle != .none { list.selectionHighlightStyle = .none }
+        }
     }
 }
