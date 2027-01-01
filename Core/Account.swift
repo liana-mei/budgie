@@ -3,7 +3,8 @@ public struct Account: Identifiable, Hashable, Sendable, Redacted {
         case cash, credit, tracking
     }
 
-    public enum Kind: CaseIterable, Sendable {
+    /// The names are saved in the database, so never change them.
+    public enum Kind: String, CaseIterable, Sendable {
         case checking, savings, cash
         case creditCard
         case retirement, brokerage, loan, property
@@ -21,12 +22,13 @@ public struct Account: Identifiable, Hashable, Sendable, Redacted {
     public var name: String
     /// Fixed, because moving an account in or out of the budget would break its old transactions.
     public let kind: Kind
-    public internal(set) var isArchived = false
+    public internal(set) var isArchived: Bool
 
-    public init(id: RecordID<Account> = .init(), name: String, kind: Kind) {
+    public init(id: RecordID<Account> = .init(), name: String, kind: Kind, isArchived: Bool = false) {
         self.id = id
         self.name = name
         self.kind = kind
+        self.isArchived = isArchived
     }
 
     /// Tracking accounts count toward net worth only.

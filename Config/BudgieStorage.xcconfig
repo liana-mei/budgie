@@ -1,0 +1,3 @@
+// Saving, backups and encrypted export. It uses only what macOS provides.
+PRODUCT_NAME = BudgieStorage
+SKIP_INSTALL = YES

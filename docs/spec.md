@@ -140,6 +140,7 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 
 - **Investments are balances only at first.** You enter a new balance and the app posts the difference to Market change. Contributions are recorded as transfers, so they aren't counted as gains.
 - **401(k) limit:** payroll contributions never pass through your bank. Unless you enter them, they will look like market gains.
+- **Same-day order.** A transaction typed in by hand also records the moment it was entered. It isn't shown. It puts same-day transactions in order, and one without it, such as a bank import, still works.
 - **Money moving back into the budget** from a tracking account needs a category too. Using Investing puts it back in that category.
 - **Opening balances** use a built-in "Opening balance" category, which never counts as income.
 - **One paying account per purchase.** A purchase paid half cash and half card is entered as two transactions. Otherwise the app can't tell which category the card owes for.
@@ -157,7 +158,7 @@ Each side of a transfer clears separately, because the two banks post on differe
 
 ### Backup and export
 
-Backups exist from the first release, because iCloud sync arrives late and is not a backup. The app makes an automatic daily backup inside its own protected storage, plus a passphrase-encrypted export you can restore from. A plain CSV export is available with a warning. The daily backup protects against mistakes, not a lost Mac, so the app reminds you to save an encrypted export elsewhere.
+Backups exist from the first release, because iCloud sync arrives late and is not a backup. The app makes an automatic daily backup inside its own protected storage, plus a passphrase-encrypted export you can restore from. A plain CSV export is available with a warning. The last 30 daily backups are kept, and the last 5 made just before a restore. A copy from before each database upgrade is always kept. So is a daily backup dated after today, which means the clock was wrong. It is renamed, so the real day still gets its own. Backup, export and restore are in Settings, which opens in the main window from a link at the bottom of the sidebar. The list of backups shows when each was made. An export's suggested name is the ledger's name, date and time, such as `Fake Ledger-2001-01-31-165230.budgie`. The daily backup protects against mistakes, not a lost Mac, so the app reminds you to save an encrypted export elsewhere.
 
 ## Budgeting
 
@@ -267,19 +268,21 @@ Plaid's secret and access tokens live in the Mac's Keychain, never in the repo o
 
 Each device keeps its own database, and individual records sync through your private CloudKit database. The database file itself never goes into iCloud Drive.
 
-### Recommended library
+### Database and sync library
 
-Use [SQLiteData](https://github.com/pointfreeco/sqlite-data), an open-source Swift library that combines a local SQLite database with CloudKit sync.
+The database is the SQLite built into macOS, used directly with no outside library. It builds inside Claude's sandbox, and SQLiteData doesn't, because it is a Swift package that uses macros. It also keeps outside code away from the data.
+
+How to sync is decided in Phase 6. The storage follows the sync rules below from the start, so these stay possible:
 
 | Option | For | Against |
 | --- | --- | --- |
-| **SQLiteData** (recommended) | Full SQL for balances; sync included; encrypts synced fields | Outside dependency; fixed conflict rule |
-| SwiftData | Built by Apple; least code | Less control over SQL and conflicts |
+| [SQLiteData](https://github.com/pointfreeco/sqlite-data) | Sync included; encrypts synced fields | Outside dependencies; fixed conflict rule; won't build in the sandbox; may need its own table definitions |
+| SwiftData | Built by Apple; least code | Less control over SQL and conflicts; won't build in the sandbox |
 | Apple's CKSyncEngine directly | Most control | You write [storage, conflicts and account changes](https://developer.apple.com/tutorials/data/documentation/cloudkit/cksyncengine-5sie5.md) yourself |
 
 ### Keeping the ledger balanced
 
-The library merges conflicts field by field, and the latest edit wins. That is dangerous for a ledger. If two devices edit different lines of one split, the merged lines may no longer sum to zero.
+SQLiteData merges conflicts field by field, and the latest edit wins. Any sync should be assumed to work this way. That is dangerous for a ledger. If two devices edit different lines of one split, the merged lines may no longer sum to zero.
 
 **All lines of a transaction are therefore stored and synced as one field.** Whichever version wins was balanced when it was saved. The searchable table of lines is rebuilt locally and never synced.
 
@@ -296,7 +299,7 @@ The library merges conflicts field by field, and the latest edit wins. That is d
 
 Sync comes in the last phase, but these are painful to add later:
 
-- Every record has a globally unique ID, and no other column has a uniqueness rule. The library [requires this](https://github.com/pointfreeco/sqlite-data/blob/main/Sources/SQLiteData/Documentation.docc/Articles/CloudKitSync.md).
+- Every record has a globally unique ID, and no other column has a uniqueness rule. SQLiteData [requires this](https://github.com/pointfreeco/sqlite-data/blob/main/Sources/SQLiteData/Documentation.docc/Articles/CloudKitSync.md).
 - Database changes only add tables or columns. They never rename or remove them.
 - Balances and budget totals are always calculated, never synced.
 - Record IDs are visible to Apple even when fields are encrypted. IDs built from bank data use a secret key, so amounts and payees can't be guessed from them.

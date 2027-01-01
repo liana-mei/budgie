@@ -1,3 +1,5 @@
+import Foundation
+
 /// Every account, category and transaction. All changes go through here, so the rules always hold.
 /// Balances are worked out when asked for and never stored.
 public struct Ledger: Equatable, Sendable, Redacted {
@@ -7,6 +9,19 @@ public struct Ledger: Equatable, Sendable, Redacted {
 
     public init() {
         categories = [BudgetCategory.openingBalance, .marketChange].reduce(into: [:]) { $0[$1.id] = $1 }
+    }
+
+    /// Rebuilds a saved ledger, checking every rule again. Built-in categories are added, not passed in.
+    public init(accounts: [Account], categories: [BudgetCategory], transactions: [LedgerTransaction]) throws(LedgerError) {
+        self.init()
+        for account in accounts { try add(account) }
+        for category in categories { try add(category) }
+        for transaction in transactions {
+            guard self.transactions[transaction.id] == nil else { throw .idAlreadyUsed }
+            // Old transactions may use archived accounts and categories.
+            try check(transaction, replacing: transaction)
+            self.transactions[transaction.id] = transaction
+        }
     }
 
     // MARK: Accounts and categories. They are archived, never deleted, so old transactions still point somewhere.
@@ -126,7 +141,8 @@ public struct Ledger: Equatable, Sendable, Redacted {
     @discardableResult
     public mutating func transfer(
         id: RecordID<LedgerTransaction> = .init(), _ amount: Money, from: RecordID<Account>, to: RecordID<Account>,
-        category: RecordID<BudgetCategory>? = nil, on date: CalendarDay, payee: String, memo: String = ""
+        category: RecordID<BudgetCategory>? = nil, on date: CalendarDay, payee: String, memo: String = "",
+        enteredAt: Date? = nil
     ) throws(LedgerError) -> LedgerTransaction {
         guard amount.fitsInLine else { throw .amountTooLarge }
         guard let source = accounts[from], let target = accounts[to] else { throw .unknownAccount }
@@ -136,7 +152,7 @@ public struct Ledger: Equatable, Sendable, Redacted {
             if let category, !account.isInBudget { .both(account.id, category, amount) } else { .account(account.id, amount) }
         }
         let new = try LedgerTransaction(id: id, date: date, payee: payee, memo: memo,
-                                  lines: [line(source, -amount), line(target, amount)])
+                                  lines: [line(source, -amount), line(target, amount)], enteredAt: enteredAt)
         try add(new)
         return new
     }
@@ -144,11 +160,12 @@ public struct Ledger: Equatable, Sendable, Redacted {
     /// Records what an account held when you started. Debts are negative.
     @discardableResult
     public mutating func setOpeningBalance(
-        id: RecordID<LedgerTransaction> = .init(), of account: RecordID<Account>, to amount: Money, on date: CalendarDay
+        id: RecordID<LedgerTransaction> = .init(), of account: RecordID<Account>, to amount: Money, on date: CalendarDay,
+        enteredAt: Date? = nil
     ) throws(LedgerError) -> LedgerTransaction {
         guard amount.fitsInLine else { throw .amountTooLarge }
         let new = try LedgerTransaction(id: id, date: date, payee: BudgetCategory.openingBalance.name, account: account,
-                                  splits: [Split(BudgetCategory.openingBalance.id, -amount)])
+                                  splits: [Split(BudgetCategory.openingBalance.id, -amount)], enteredAt: enteredAt)
         try add(new)
         return new
     }
@@ -157,24 +174,30 @@ public struct Ledger: Equatable, Sendable, Redacted {
     /// An unchanged balance is still recorded, because the net worth chart marks the dates you checked.
     @discardableResult
     public mutating func updateBalance(
-        id: RecordID<LedgerTransaction> = .init(), of account: RecordID<Account>, to amount: Money, on date: CalendarDay
+        id: RecordID<LedgerTransaction> = .init(), of account: RecordID<Account>, to amount: Money, on date: CalendarDay,
+        enteredAt: Date? = nil
     ) throws(LedgerError) -> LedgerTransaction {
         guard amount.fitsInLine else { throw .amountTooLarge }
         guard accounts[account] != nil else { throw .unknownAccount }
         let change = amount - balance(of: account, through: date)
         let new = try LedgerTransaction(id: id, date: date, payee: BudgetCategory.marketChange.name,
-                                  lines: [.account(account, change), .category(BudgetCategory.marketChange.id, -change)])
+                                  lines: [.account(account, change), .category(BudgetCategory.marketChange.id, -change)],
+                                  enteredAt: enteredAt)
         try add(new)
         return new
     }
 
     // MARK: Balances
 
-    /// Transactions that count, oldest first. The ID breaks ties, so every device shows the same order.
+    /// Transactions that count, oldest first. On the same day, ones with no entry time come first, then the
+    /// order they were typed in. The ID breaks any tie left, so every device shows the same order.
     public func activeTransactions(through date: CalendarDay? = nil) -> [LedgerTransaction] {
         transactions.values
             .filter { counts($0, through: date) }
-            .sorted { ($0.date, $0.id.uuid.uuidString) < ($1.date, $1.id.uuid.uuidString) }
+            .sorted {
+                ($0.date, $0.enteredAt ?? .distantPast, $0.id.uuid.uuidString)
+                    < ($1.date, $1.enteredAt ?? .distantPast, $1.id.uuid.uuidString)
+            }
     }
 
     public func balance(of account: RecordID<Account>, through date: CalendarDay? = nil) -> Money {
