@@ -22,17 +22,18 @@ struct Sidebar: View {
                 .font(theme.navigation)
                 .tag(Screen.allTransactions)
             ForEach(groups) { group in
-                Section {
-                    ForEach(group.rows) { row in
-                        line(row.name, row.balance)
-                            .tag(Screen.account(row.id))
-                            .contextMenu { Button("Edit Account…") { editAccount(row.id) } }
-                    }
-                } header: {
-                    // The same size as the accounts, so the decimal points line up. Capitals and color set it apart.
-                    line(group.name, group.total)
-                        .textCase(.uppercase)
-                        .foregroundStyle(theme.accent)
+                // A row, not a section heading, because macOS gives headings a different right edge.
+                // The same size as the accounts, so the decimal points line up. Capitals and color set it apart.
+                line(group.name, group.total)
+                    .textCase(.uppercase)
+                    .foregroundStyle(theme.accent)
+                    .padding(.top, 12)
+                    .selectionDisabled()
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(group.rows) { row in
+                    line(row.name, row.balance)
+                        .tag(Screen.account(row.id))
+                        .contextMenu { Button("Edit Account…") { editAccount(row.id) } }
                 }
             }
         }

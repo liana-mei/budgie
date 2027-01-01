@@ -21,6 +21,7 @@ struct RegisterScreen: View {
     @Environment(\.theme) private var theme
     @Environment(\.undoManager) private var undoManager
     @AppStorage(AmountColumns.settingName) private var columns = AmountColumns.outAndIn
+    @AppStorage(ColumnChanges.settingName) private var columnChanges = ColumnChanges()
     @ObservedObject var editor: RegisterEditor
 
     let title: String
@@ -42,7 +43,8 @@ struct RegisterScreen: View {
             }
             .padding()
             GeometryReader { space in
-                let widths = RegisterColumnWidths(width: space.size.width, showsAccount: balance == nil, columns: columns)
+                let widths = RegisterColumnWidths(width: space.size.width, showsAccount: balance == nil, columns: columns,
+                                                  changes: columnChanges)
                 VStack(spacing: 0) {
                     headings(widths)
                     Divider()
@@ -111,41 +113,39 @@ struct RegisterScreen: View {
 
     private func headings(_ widths: RegisterColumnWidths) -> some View {
         HStack(spacing: RegisterColumnWidths.gap) {
-            heading("Date", widths.date)
-            if balance == nil { heading("Account", widths.account) }
-            heading("Payee", widths.payee)
-            heading("Category", widths.category)
-            heading("Memo", widths.memo)
-            if columns == .signed {
-                heading("Amount", widths.money, .trailing)
-            } else {
-                heading("Outflow", widths.money, .trailing)
-                heading("Inflow", widths.money, .trailing)
+            ForEach(widths.columns, id: \.self) { column in
+                Text(column.title)
+                    .font(theme.body)
+                    .foregroundStyle(theme.quiet)
+                    .lineLimit(1)
+                    .frame(width: widths[column], alignment: column.isMoney ? .trailing : .leading)
+                    .overlay(alignment: .trailing) {
+                        if column != widths.columns.last {
+                            // Sits in the gap after the heading.
+                            ColumnEdge(column: column, widths: widths, changes: $columnChanges)
+                                .offset(x: RegisterColumnWidths.gap)
+                        }
+                    }
             }
-            if balance != nil { heading("Balance", widths.balance, .trailing) }
         }
         .padding(.horizontal, RegisterColumnWidths.margin)
         .padding(.bottom, 6)
     }
 
-    private func heading(_ name: String, _ width: CGFloat, _ alignment: Alignment = .leading) -> some View {
-        Text(name).font(theme.body).foregroundStyle(theme.quiet).lineLimit(1).frame(width: width, alignment: alignment)
-    }
-
     private func finished(_ row: RegisterRow, _ widths: RegisterColumnWidths) -> some View {
         HStack(spacing: RegisterColumnWidths.gap) {
-            cell(row.date.text, widths.date)
-            if balance == nil { cell(row.account, widths.account) }
-            cell(row.payee, widths.payee)
-            cell(row.detail, widths.category)
-            cell(row.memo, widths.memo)
+            cell(row.date.text, widths[.date])
+            if balance == nil { cell(row.account, widths[.account]) }
+            cell(row.payee, widths[.payee])
+            cell(row.detail, widths[.category])
+            cell(row.memo, widths[.memo])
             if columns == .signed {
-                amount(row.amount.dollars, row.amount, widths.money)
+                amount(row.amount.dollars, row.amount, widths[.signed])
             } else {
-                amount(row.amount < .zero ? row.amount.size : "", row.amount, widths.money)
-                amount(row.amount < .zero ? "" : row.amount.size, row.amount, widths.money)
+                amount(row.amount < .zero ? row.amount.size : "", row.amount, widths[.outflow])
+                amount(row.amount < .zero ? "" : row.amount.size, row.amount, widths[.inflow])
             }
-            if let balance = row.balance { BalanceText(money: balance).frame(width: widths.balance, alignment: .trailing) }
+            if let balance = row.balance { BalanceText(money: balance).frame(width: widths[.balance], alignment: .trailing) }
         }
         .padding(.horizontal, RegisterColumnWidths.margin)
         .frame(height: 26)

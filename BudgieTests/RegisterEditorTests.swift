@@ -442,6 +442,57 @@ final class RegisterEditorTests: XCTestCase {
         override var canBecomeKey: Bool { true }
     }
 
+    func testDraggingAColumnEdge() throws {
+        let setting = ColumnChanges.settingName, saved = UserDefaults.standard.string(forKey: setting)
+        UserDefaults.standard.removeObject(forKey: setting)
+        defer { UserDefaults.standard.set(saved, forKey: setting) }
+        let desk = try Desk()
+        let window = KeyWindow(contentRect: .init(x: 0, y: 0, width: 1000, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Host(editor: desk.editor, desk: { desk.ledger }))
+        func wait(_ seconds: Double = 0.1) { RunLoop.main.run(until: .now + seconds) }
+        wait(0.3)
+        func handles(_ view: NSView) -> [NSView] { (String(describing: type(of: view)) == "Handle" ? [view] : []) + view.subviews.flatMap(handles) }
+        func edges() -> [CGFloat] { handles(window.contentView!).map { $0.convert($0.bounds, to: nil).midX }.sorted() }
+        // A window that isn't showing doesn't pass clicks on, so they go straight to the view under the pointer.
+        var pressed: NSView?
+        func mouse(_ kind: NSEvent.EventType, _ x: CGFloat, clicks: Int = 1) {
+            let y = handles(window.contentView!).first.map { $0.convert($0.bounds, to: nil).midY } ?? 0
+            let event = NSEvent.mouseEvent(with: kind, location: .init(x: x, y: y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                           context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
+            switch kind {
+            case .leftMouseDown:
+                let frame = window.contentView!.superview!
+                pressed = frame.hitTest(frame.convert(event.locationInWindow, from: nil))
+                pressed?.mouseDown(with: event)
+            case .leftMouseDragged: pressed?.mouseDragged(with: event)
+            default: pressed?.mouseUp(with: event)
+            }
+        }
+        let before = edges()
+        XCTAssertEqual(before.count, 6, "One between each pair of the seven columns")
+
+        // The edge after Payee.
+        mouse(.leftMouseDown, before[1])
+        for step in 1...6 {
+            mouse(.leftMouseDragged, before[1] + CGFloat(step) * 5)
+            wait(0.02)
+        }
+        mouse(.leftMouseUp, before[1] + 30)
+        wait()
+        let after = edges()
+        for (index, edge) in after.enumerated() { XCTAssertEqual(edge, before[index] + (index == 1 ? 30 : 0), accuracy: 1) }
+        XCTAssertNotNil(UserDefaults.standard.string(forKey: setting).flatMap(ColumnChanges.init), "Remembered for next time")
+
+        for clicks in 1...2 {
+            mouse(.leftMouseDown, after[1], clicks: clicks)
+            mouse(.leftMouseUp, after[1], clicks: clicks)
+        }
+        wait()
+        for (edge, old) in zip(edges(), before) { XCTAssertEqual(edge, old, accuracy: 1) }
+        window.contentView = nil
+    }
+
     func testTypingWithTheKeyboard() throws { try typeWithTheKeyboard(pause: 0.03) }
 
     /// Every key arrives before the screen has caught up with the last one.

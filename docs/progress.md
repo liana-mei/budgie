@@ -25,7 +25,7 @@ Update this file in the same pull request as the work. The spec says what each s
 - For step 1.4d: the plain CSV export with its warning, and the reminder to keep an encrypted export elsewhere.
 - For step 1.4d: if the ledger is missing and there is no backup or export to restore, the app has no way to start over. Add one that asks first and keeps the old files.
 - Azeret Mono isn't bundled with the app, because the scan refuses font files. The iPhone app will need it bundled.
-- The register is built from its own rows, not a standard Mac table, so typing and tabbing stay under its control. Its columns can't be resized by dragging.
+- The register is built from its own rows, not a standard Mac table, so typing and tabbing stay under its control. Column widths are kept separately for each kind of register, and always fill the window.
 - For step 1.4c: make archiving a category an undo step, like every other ledger change. Otherwise undoing an earlier edit can be refused.
 - A tracking account's balance can't be updated for a date before its last recorded balance. Step 1.6 can allow it once stored balances are handled.
 - Undoing a rename can leave two accounts with the same name, if the old name was given to a new account in between. Balances stay right.

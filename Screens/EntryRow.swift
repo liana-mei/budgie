@@ -16,21 +16,21 @@ struct EntryRow: View {
                 Label(problem, systemImage: "exclamationmark.triangle").font(theme.body).foregroundStyle(theme.moneyOut)
             }
             HStack(spacing: RegisterColumnWidths.gap) {
-                field(.date, widths.date)
-                if editor.showsAccount { field(.account, widths.account) }
-                field(.payee, widths.payee)
-                field(.category, widths.category)
-                field(.memo, widths.memo)
+                field(.date, widths[.date])
+                if editor.showsAccount { field(.account, widths[.account]) }
+                field(.payee, widths[.payee])
+                field(.category, widths[.category])
+                field(.memo, widths[.memo])
                 if columns == .signed {
-                    field(.signed, widths.money, isTrailing: true)
+                    field(.signed, widths[.signed], isTrailing: true)
                 } else {
-                    field(.outflow, widths.money, isTrailing: true)
-                    field(.inflow, widths.money, isTrailing: true)
+                    field(.outflow, widths[.outflow], isTrailing: true)
+                    field(.inflow, widths[.inflow], isTrailing: true)
                 }
-                if !editor.showsAccount { Spacer().frame(width: widths.balance) }
+                if !editor.showsAccount { Spacer().frame(width: widths[.balance]) }
             }
             if editor.draft?.needsTransferCategory(in: ledger) == true {
-                line("Category") { field(.transferCategory, widths.category) }
+                line("Category") { field(.transferCategory, widths[.category]) }
             }
             if editor.draft?.choice == .split { splits }
             footer
@@ -53,23 +53,23 @@ struct EntryRow: View {
     }
 
     private var indent: CGFloat {
-        widths.date + widths.payee + RegisterColumnWidths.gap + (editor.showsAccount ? widths.account + RegisterColumnWidths.gap : 0)
+        widths[.date] + widths[.payee] + RegisterColumnWidths.gap + (editor.showsAccount ? widths[.account] + RegisterColumnWidths.gap : 0)
     }
 
     @ViewBuilder private var splits: some View {
         ForEach(editor.draft?.parts ?? []) { part in
             line("Split") {
-                field(.part(part.id, .category), widths.category)
+                field(.part(part.id, .category), widths[.category])
                 Button("Remove This Line", systemImage: "minus.circle") { editor.removePart(part.id) }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.plain)
                     .foregroundStyle(theme.quiet)
-                    .frame(width: widths.memo, alignment: .leading)
+                    .frame(width: widths[.memo], alignment: .leading)
                 if columns == .signed {
-                    field(.part(part.id, .signed), widths.money, isTrailing: true)
+                    field(.part(part.id, .signed), widths[.signed], isTrailing: true)
                 } else {
-                    field(.part(part.id, .outflow), widths.money, isTrailing: true)
-                    field(.part(part.id, .inflow), widths.money, isTrailing: true)
+                    field(.part(part.id, .outflow), widths[.outflow], isTrailing: true)
+                    field(.part(part.id, .inflow), widths[.inflow], isTrailing: true)
                 }
             }
         }
