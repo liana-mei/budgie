@@ -153,6 +153,7 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 ### Entering transactions
 
 - You type straight into a row of the register. Tab moves between fields, and Tab from the last one saves the row and starts the next. A new row starts with today's date. The row that opens after you save one starts with the date of the one you saved. Return saves, Escape cancels, and Command-Z undoes adding, editing and deleting until you quit.
+- Double-clicking a row opens it at the payee, or at the category if that is what you double-clicked. An uncategorized row opens with an empty category box. Left empty, it stays uncategorized.
 - Amounts have Outflow and Inflow columns. A display setting switches to one column with plus and minus. The money columns start wide enough for the largest amount in the register, and the text columns share what is left.
 - Dates are shown in the format typed in Settings, such as `mm/dd/yy` or `dd mmm yyyy`. Typed dates are read in the same order, so the day comes first if the format puts it first. Saved data and file names always use `yyyy-mm-dd`.
 - The category field suggests existing categories as you type, with "+ New Category" last. That opens a panel on the right to set where the category is nested and its color, then returns you to the row.

@@ -110,7 +110,7 @@ final class RegisterEditor: ObservableObject {
              as: .new, at: .date)
     }
 
-    func beginEditing(_ id: RegisterRow.ID) {
+    func beginEditing(_ id: RegisterRow.ID, at place: EntryPlace = .payee) {
         guard target != .row(id), leave() else { return }
         let ledger = ledger()
         guard let transaction = ledger.transactions[id.transaction], !transaction.isDeleted else { return }
@@ -118,7 +118,7 @@ final class RegisterEditor: ObservableObject {
             return report("This transfer involves more than two accounts, so it can't be edited here.")
         }
         selected = id
-        open(draft, as: .row(id), at: .payee)
+        open(draft, as: .row(id), at: place)
     }
 
     private func open(_ draft: TransactionDraft, as target: Target, at place: EntryPlace) {

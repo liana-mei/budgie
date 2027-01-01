@@ -364,6 +364,46 @@ final class RegisterEditorTests: XCTestCase {
         }
     }
 
+    func testAnUncategorizedRowOpensWithAnEmptyCategory() throws {
+        let desk = try Desk(), none = BudgetCategory.uncategorized.id
+        try desk.ledger.add(LedgerTransaction(date: CalendarDay("2001-03-01")!, payee: "Fake Shop", account: desk.checking.id, splits: [Split(none, Money(cents: 500))]))
+        let row = try XCTUnwrap(desk.ledger.register(for: desk.checking.id).first?.id)
+        func category() -> RecordID<BudgetCategory>? { desk.entries.first?.lines.last?.category }
+
+        desk.editor.beginEditing(row, at: .category)
+        XCTAssertEqual(desk.editor.focus.place, .category)
+        XCTAssertEqual(desk.editor.text(at: .category), "")
+        XCTAssertFalse(desk.editor.suggestions.isEmpty, "Ready to choose from")
+        XCTAssertNil(desk.editor.highlighted)
+        XCTAssertTrue(desk.editor.leave())
+        XCTAssertEqual(category(), none)
+
+        // Something else can be fixed without choosing one.
+        desk.editor.beginEditing(row)
+        XCTAssertEqual(desk.editor.focus.place, .payee)
+        desk.editor.type("Fake Nicer Name", at: .payee)
+        desk.step { desk.editor.commit() }
+        XCTAssertEqual(desk.entries.first?.payee, "Fake Nicer Name")
+        XCTAssertEqual(category(), none)
+
+        // But a half-typed name still needs finishing.
+        desk.editor.beginEditing(row, at: .category)
+        desk.editor.type("zzz", at: .category)
+        XCTAssertFalse(desk.editor.commit())
+        XCTAssertNotNil(desk.editor.problem)
+        desk.editor.type("foo", at: .category)
+        _ = desk.editor.command(.submit, at: .category)
+        desk.step { desk.editor.commit() }
+        XCTAssertEqual(category(), desk.food.id)
+        XCTAssertNil(desk.editor.target)
+
+        // One that has a category can't just lose it.
+        desk.editor.beginEditing(row, at: .category)
+        XCTAssertEqual(desk.editor.text(at: .category), "Fake Food")
+        desk.editor.type("", at: .category)
+        XCTAssertFalse(desk.editor.commit())
+    }
+
     func testProblemsKeepTheRowOpen() throws {
         let desk = try Desk()
         desk.editor.beginNew()

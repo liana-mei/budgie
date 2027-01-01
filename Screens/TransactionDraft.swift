@@ -77,6 +77,8 @@ struct TransactionDraft: Equatable, Redacted {
 
     /// Nil for a new transaction.
     let original: LedgerTransaction?
+    /// It came in without a category. The box shows nothing then, and leaving it empty is fine.
+    private let wasUncategorized: Bool
     private let dates: DateStyle
     /// The date the row opened with. Left as it was, it is saved exactly, even if the format hides the century.
     private let openedOn: CalendarDay
@@ -95,6 +97,7 @@ struct TransactionDraft: Equatable, Redacted {
     init(date: CalendarDay, account: RecordID<Account>?, in ledger: Ledger, dates: DateStyle) {
         self.dates = dates
         original = nil
+        wasUncategorized = false
         openedOn = date
         self.date = dates.text(date)
         self.account = account
@@ -105,6 +108,7 @@ struct TransactionDraft: Equatable, Redacted {
     init?(_ transaction: LedgerTransaction, from account: RecordID<Account>, in ledger: Ledger, dates: DateStyle) {
         guard let own = transaction.lines.first(where: { $0.account == account }) else { return nil }
         original = transaction
+        wasUncategorized = transaction.lines.contains { $0.category == BudgetCategory.uncategorized.id }
         self.dates = dates
         openedOn = transaction.date
         date = dates.text(transaction.date)
@@ -118,7 +122,7 @@ struct TransactionDraft: Equatable, Redacted {
         let transfers = others.compactMap(\.account)
         if transfers.isEmpty {
             if others.count == 1, let category = others[0].category {
-                choice = .category(category)
+                choice = wasUncategorized ? nil : .category(category)
             } else {
                 choice = .split
                 parts = others.map { line in
@@ -208,7 +212,8 @@ struct TransactionDraft: Equatable, Redacted {
             throw EntryProblem(message: "That isn't a date. Try one like \(dates.text(day)).", place: .date)
         }
         guard let account else { throw EntryProblem(message: "Choose an account.", place: .account) }
-        guard let choice else { throw EntryProblem(message: "Choose a category.", place: .category) }
+        let isLeftEmpty = wasUncategorized && choiceText.allSatisfy(\.isWhitespace)
+        guard let choice = choice ?? (isLeftEmpty ? .category(BudgetCategory.uncategorized.id) : nil) else { throw EntryProblem(message: "Choose a category.", place: .category) }
         guard let total = try total(columns) else {
             throw EntryProblem(message: "Enter an amount.", place: columns == .signed ? .signed : .outflow)
         }

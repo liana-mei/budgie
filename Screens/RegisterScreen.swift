@@ -169,6 +169,8 @@ struct RegisterScreen: View {
             if balance == nil { cell(row.account, widths[.account]) }
             payee(row, widths[.payee])
             category(row, widths[.category])
+                .contentShape(.rect)
+                .onTapGesture(count: 2) { editor.beginEditing(row.id, at: .category) }
             cell(row.memo, widths[.memo])
             if columns == .signed {
                 amount(row.amount.dollars, row, widths[.signed])
