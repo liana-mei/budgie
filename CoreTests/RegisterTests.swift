@@ -24,7 +24,7 @@ final class RegisterTests: XCTestCase {
         XCTAssertEqual(rows.map(\.amount.cents), [-100, -50, 900])
         XCTAssertEqual(rows.map { $0.balance?.cents }, [750, 850, 900])
         XCTAssertEqual(rows.first?.balance, ledger.balance(of: checking.id))
-        XCTAssertEqual(rows.map(\.detail), ["Transfer: Fake Brokerage · Fake Investing", "Fake Food, Fake Home", "Opening balance"])
+        XCTAssertEqual(rows.map(\.detail), ["⇄ Fake Brokerage · Fake Investing", "Fake Food, Fake Home", "Opening balance"])
     }
 
     func testAllAccountsShowBothSidesOfATransfer() {
@@ -33,7 +33,7 @@ final class RegisterTests: XCTestCase {
         XCTAssertEqual(Set(rows.map(\.id)).count, 4)
         XCTAssertTrue(rows.allSatisfy { $0.balance == nil })
         XCTAssertEqual(rows.map(\.amount).total(), ledger.netWorth())
-        XCTAssertEqual(rows.first { $0.account == "Fake Brokerage" }?.detail, "Transfer: Fake Checking · Fake Investing")
+        XCTAssertEqual(rows.first { $0.account == "Fake Brokerage" }?.detail, "⇄ Fake Checking · Fake Investing")
     }
 
     func testSameDayBalancesFollowTheOrderEntered() throws {

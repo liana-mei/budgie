@@ -46,9 +46,9 @@ struct EntryRow: View {
 
     private static let words: [(column: RegisterColumn, place: EntryPlace)] = [(.account, .account), (.payee, .payee), (.category, .category), (.memo, .memo)]
 
-    /// A hidden column's box still has to be filled in, so it goes on a line of its own.
+    /// A hidden column's box still has to be filled in, so it goes on a line of its own. An empty memo doesn't.
     private var hidden: [(column: RegisterColumn, place: EntryPlace)] {
-        Self.words.filter { !widths.shows($0.column) && ($0.column != .account || editor.showsAccount) }
+        Self.words.filter { !widths.shows($0.column) && ($0.column != .account || editor.showsAccount) && ($0.column != .memo || !editor.skipsMemo) }
     }
 
     private var hiddenBoxes: some View {
@@ -212,6 +212,7 @@ struct SuggestionList: View {
                     .font(theme.ledger)
                     .foregroundStyle(suggestion.value == .newCategory ? theme.accent : theme.text)
                     .lineLimit(1)
+                    .accessibilityLabel(suggestion.spoken)
             }
         }
             .padding(.horizontal, 8)

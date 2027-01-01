@@ -27,6 +27,8 @@ final class RegisterEditor: ObservableObject {
         var category: CategoryPlace?
         var id: Value { value }
         var shown: String { category?.path ?? name }
+        /// Typing "transfer" still finds these, though only a symbol is shown.
+        var spoken: String { if case .choice(.transfer) = value { name.spellingOutTransfers } else { name } }
     }
 
     /// The panel behind "+ New Category", and the box it fills in.
@@ -69,6 +71,7 @@ final class RegisterEditor: ObservableObject {
     private let ledger: () -> Ledger
     private let save: ((inout Ledger) throws -> Void) throws -> Void
     private let columns: () -> AmountColumns
+    private let hidden: (_ showsAccount: Bool) -> Set<RegisterColumn>
     private let dates: () -> DateStyle
     private let today: () -> CalendarDay
     private let report: (String) -> Void
@@ -85,10 +88,11 @@ final class RegisterEditor: ObservableObject {
 
     /// `save` must throw if the change wasn't saved. `report` shows a message when no row is open.
     init(ledger: @escaping () -> Ledger, save: @escaping ((inout Ledger) throws -> Void) throws -> Void,
-         columns: @escaping () -> AmountColumns, dates: @escaping () -> DateStyle, today: @escaping () -> CalendarDay, report: @escaping (String) -> Void) {
+         columns: @escaping () -> AmountColumns, hidden: @escaping (_ showsAccount: Bool) -> Set<RegisterColumn> = { _ in [] }, dates: @escaping () -> DateStyle, today: @escaping () -> CalendarDay, report: @escaping (String) -> Void) {
         self.ledger = ledger
         self.save = save
         self.columns = columns
+        self.hidden = hidden
         self.dates = dates
         self.today = today
         self.report = report
@@ -394,7 +398,10 @@ final class RegisterEditor: ObservableObject {
         return true
     }
 
-    private var places: [EntryPlace] { draft?.places(columns(), showsAccount: showsAccount, in: ledger()) ?? [] }
+    /// With the Memo column hidden, only a transaction that has a memo gets a box for it.
+    var skipsMemo: Bool { hidden(showsAccount).contains(.memo) && start?.memo.isEmpty != false && draft?.memo.isEmpty != false }
+
+    private var places: [EntryPlace] { draft?.places(columns(), showsAccount: showsAccount, skipsMemo: skipsMemo, in: ledger()) ?? [] }
 
     private func advance(from place: EntryPlace) {
         let places = places
@@ -476,7 +483,9 @@ final class RegisterEditor: ObservableObject {
             guard let path = item.category?.path else { return false }
             return typed.split(whereSeparator: \.isWhitespace).allSatisfy { path.localizedStandardContains($0) }
         }
-        let ranked = all.compactMap { item in (rank(item.category?.category.name ?? item.name) ?? (isInside(item) ? 3 : nil)).map { (item, $0) } }
+        let ranked = all.compactMap { item in
+            (rank(item.category?.category.name ?? item.name) ?? rank(item.spoken) ?? (isInside(item) ? 3 : nil)).map { (item, $0) }
+        }
         return (0...3).flatMap { level in ranked.filter { $0.1 == level }.map(\.0) }
     }
 
@@ -558,4 +567,9 @@ final class RegisterEditor: ObservableObject {
 /// An error whose message is always safe to show, because it holds no amounts or names.
 protocol DetailFreeError: Error {
     var message: String { get }
+}
+
+extension String {
+    /// For VoiceOver and searching, which need the word.
+    var spellingOutTransfers: String { replacingOccurrences(of: RegisterRow.transferMark, with: "Transfer:") }
 }

@@ -86,6 +86,9 @@ final class LedgerModel: ObservableObject {
         ledger: { [weak self] in self?.ledger ?? Ledger() },
         save: { [weak self] in try self?.save($0) },
         columns: { UserDefaults.standard.string(forKey: AmountColumns.settingName).flatMap(AmountColumns.init) ?? .outAndIn },
+        hidden: { showsAccount in
+            (UserDefaults.standard.string(forKey: ColumnChoices.settingName).flatMap(ColumnChoices.init) ?? ColumnChoices())[showsAccount: showsAccount]
+        },
         dates: { [weak self] in self?.dates ?? DateStyle() },
         today: { .today() },
         report: { [weak self] in self?.notice = $0 })

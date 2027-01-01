@@ -22,10 +22,12 @@ public struct RegisterRow: Identifiable, Hashable, Sendable, Redacted {
     public let account: String
     public let payee: String
     public let memo: String
-    /// The other accounts, such as "Transfer: Savings". Empty when there are none.
+    /// Goes before the other account's name.
+    public static let transferMark = "⇄"
+    /// The other accounts, such as "⇄ Savings". Empty when there are none.
     public let transfer: String
     public let categories: [RegisterCategory]
-    /// The other accounts and the categories, such as "Transfer: Savings" or "Groceries, Household".
+    /// The other accounts and the categories, such as "⇄ Savings" or "Groceries, Household".
     public let detail: String
     /// The same, with where each category is nested, such as "Food › Groceries".
     public let fullDetail: String
@@ -85,7 +87,7 @@ extension Ledger {
 
     private func transfer(to others: [RecordID<Account>]) -> String {
         let names = others.compactMap { accounts[$0]?.name }
-        return names.isEmpty ? "" : "Transfer: " + names.joined(separator: ", ")
+        return names.isEmpty ? "" : RegisterRow.transferMark + " " + names.joined(separator: ", ")
     }
 
     private func detail(of transaction: LedgerTransaction, besides others: [RecordID<Account>],

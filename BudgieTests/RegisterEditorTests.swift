@@ -9,6 +9,7 @@ final class RegisterEditorTests: XCTestCase {
     @MainActor private final class Desk {
         var ledger = Ledger()
         var columns = AmountColumns.outAndIn
+        var hidden: Set<RegisterColumn> = []
         var dates = DateStyle()
         var failSaving = false
         var reported: [String] = []
@@ -29,7 +30,7 @@ final class RegisterEditorTests: XCTestCase {
                 try change(&new)
                 self.ledger = new
             },
-            columns: { self.columns }, dates: { self.dates }, today: { CalendarDay("2001-03-15")! }, report: { self.reported.append($0) })
+            columns: { self.columns }, hidden: { _ in self.hidden }, dates: { self.dates }, today: { CalendarDay("2001-03-15")! }, report: { self.reported.append($0) })
 
         init() throws {
             for account in [checking, savings, brokerage] { try ledger.add(account) }
@@ -487,13 +488,38 @@ final class RegisterEditorTests: XCTestCase {
         XCTAssertEqual(desk.editor.suggestions.map(\.shown), ["Fake Food", "Fake Food › Fake Snacks", "+ New Category"])
     }
 
+    func testAHiddenMemoIsOnlyOfferedWhenThereIsOne() throws {
+        let desk = try Desk()
+        desk.hidden = [.memo]
+        for (memo, place) in [("", EntryPlace.outflow), ("Fake note", .memo)] {
+            let entry = try LedgerTransaction(date: CalendarDay("2001-02-03")!, payee: "Fake Grocer", memo: memo, account: desk.checking.id,
+                                              splits: [Split(desk.food.id, Money(cents: 100))])
+            try desk.ledger.add(entry)
+            desk.editor.beginEditing(.init(transaction: entry.id, account: desk.checking.id), at: .category)
+            XCTAssertEqual(desk.editor.skipsMemo, memo.isEmpty)
+            desk.tab()
+            XCTAssertEqual(desk.editor.focus.place, place)
+            // Clearing it doesn't take the box away.
+            desk.editor.type("", at: .memo)
+            XCTAssertEqual(desk.editor.skipsMemo, memo.isEmpty)
+            desk.editor.cancel()
+        }
+        desk.hidden = []
+        desk.editor.beginNew()
+        XCTAssertFalse(desk.editor.skipsMemo)
+    }
+
     func testSuggestions() throws {
         let desk = try Desk()
         desk.editor.beginNew()
         desk.editor.focused(.category)
         XCTAssertEqual(desk.editor.suggestions.map(\.name), [
-            "Fake Food", "Fake Home Goods", "Fake Investing", "Transfer: Fake Brokerage", "Transfer: Fake Savings", "Split", "+ New Category"])
+            "Fake Food", "Fake Home Goods", "Fake Investing", "⇄ Fake Brokerage", "⇄ Fake Savings", "Split", "+ New Category"])
         XCTAssertNil(desk.editor.highlighted)
+        for typed in ["transfer: fake sav", "⇄ Fake Sav", "sav"] {
+            desk.editor.type(typed, at: .category)
+            XCTAssertEqual(desk.editor.suggestions.map(\.name), ["⇄ Fake Savings", "+ New Category"], typed)
+        }
         desk.editor.type("goo", at: .category)
         XCTAssertEqual(desk.editor.suggestions.map(\.name), ["Fake Home Goods", "+ New Category"])
         XCTAssertEqual(desk.editor.highlighted, 0)

@@ -145,7 +145,7 @@ struct TransactionDraft: Equatable, Redacted {
     static func name(of choice: Choice, in ledger: Ledger) -> String {
         switch choice {
         case .category(let id): ledger.label(of: id)
-        case .transfer(let id): "Transfer: \(ledger.accounts[id]?.name ?? "")"
+        case .transfer(let id): "\(RegisterRow.transferMark) \(ledger.accounts[id]?.name ?? "")"
         case .split: "Split"
         }
     }
@@ -167,12 +167,12 @@ struct TransactionDraft: Equatable, Redacted {
     }
 
     /// The boxes in the order Tab visits them.
-    func places(_ columns: AmountColumns, showsAccount: Bool, in ledger: Ledger) -> [EntryPlace] {
+    func places(_ columns: AmountColumns, showsAccount: Bool, skipsMemo: Bool = false, in ledger: Ledger) -> [EntryPlace] {
         var places: [EntryPlace] = [.date]
         if showsAccount { places.append(.account) }
         places += [.payee, .category]
         if needsTransferCategory(in: ledger) { places.append(.transferCategory) }
-        places.append(.memo)
+        if !skipsMemo { places.append(.memo) }
         places += columns == .signed ? [.signed] : [.outflow, .inflow]
         if choice == .split {
             for part in parts {

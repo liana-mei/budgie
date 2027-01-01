@@ -247,7 +247,7 @@ struct RegisterScreen: View {
                     plain(row.transfer)
                 } else if !row.transfer.isEmpty {
                     // There's no room for both names. Pointing at it shows the account.
-                    Image(systemName: "arrow.left.arrow.right").font(theme.ledger).foregroundStyle(theme.quiet).accessibilityLabel(row.transfer)
+                    Text(RegisterRow.transferMark).font(theme.ledger).foregroundStyle(theme.quiet).fixedSize().accessibilityLabel(row.transfer.spellingOutTransfers)
                 }
                 // More than two would leave no room for the names.
                 ForEach(row.categories.prefix(2)) { CategoryMark(look: look, name: $0.name, color: $0.color) }
@@ -262,7 +262,7 @@ struct RegisterScreen: View {
     }
 
     private func plain(_ text: String) -> some View {
-        Text(text).font(theme.ledger).foregroundStyle(theme.text).lineLimit(1)
+        Text(text).font(theme.ledger).foregroundStyle(theme.text).lineLimit(1).accessibilityLabel(text.spellingOutTransfers)
     }
 
     private func amount(_ text: String, _ row: RegisterRow, _ width: CGFloat) -> some View {
