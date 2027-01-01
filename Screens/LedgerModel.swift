@@ -64,6 +64,7 @@ final class LedgerModel: ObservableObject {
         didSet { if search != oldValue { searchChanged() } }
     }
     @Published var accountForm: AccountForm?
+    @Published var importForm: ImportForm?
     @Published var askingPassphrase: PassphraseUse?
     @Published var passphrase = ""
     @Published var repeated = ""
@@ -98,6 +99,7 @@ final class LedgerModel: ObservableObject {
     private let appID: String
     private let ledgerName: String
     private let keeper: any KeyKeeper
+    private let importMessage: String
     /// Asked for again the next time the app opens.
     private var isCodePutOff = false
     private var store: LedgerStore?
@@ -112,12 +114,14 @@ final class LedgerModel: ObservableObject {
     private var prepared: RegisterSearch?
     private var searching: Task<Void, Never>?
 
-    /// `ledgerName` starts the suggested name of an export. `first` fills a ledger that has nothing in it yet.
-    init(folder: URL, appID: String, ledgerName: String, keeper: any KeyKeeper = SecurityChip(), startingWith first: (() throws -> Ledger)? = nil) {
+    /// `ledgerName` starts the suggested name of an export. `importMessage` shows above the list of files to import. `first` fills a ledger that has nothing in it yet.
+    init(folder: URL, appID: String, ledgerName: String, keeper: any KeyKeeper = SecurityChip(), importMessage: String = "",
+         startingWith first: (() throws -> Ledger)? = nil) {
         self.folder = folder
         self.appID = appID
         self.ledgerName = ledgerName
         self.keeper = keeper
+        self.importMessage = importMessage
         do {
             let store = try LedgerStore(folder: folder, appID: appID, keeper: keeper)
             self.store = store
@@ -143,7 +147,7 @@ final class LedgerModel: ObservableObject {
     }
 
     /// A form is open, so nothing else may start until it is finished.
-    var isAsking: Bool { accountForm != nil || askingPassphrase != nil || recoveryCode != nil }
+    var isAsking: Bool { accountForm != nil || importForm != nil || askingPassphrase != nil || recoveryCode != nil }
 
     func newTransaction() {
         guard !isAsking else { return }
@@ -193,6 +197,39 @@ final class LedgerModel: ObservableObject {
         if let step { editor.canUndo(step) }
         // A new account opens, ready for its first transaction.
         if let new = ledger.accounts.keys.first(where: { !before.contains($0) }) { go(to: .account(new)) }
+    }
+
+    // MARK: Importing
+
+    func chooseBankFile() {
+        guard !isAsking, editor.leave() else { return }
+        let panel = NSOpenPanel()
+        panel.message = importMessage
+        panel.prompt = "Continue"
+        panel.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let data = try? Data(contentsOf: url) else { return notice = StorageError.cannotReadFile.message }
+        openBankFile(data, named: url.lastPathComponent)
+    }
+
+    func openBankFile(_ data: Data, named name: String) {
+        do {
+            var current: RecordID<Account>?
+            if case .account(let id) = screen { current = id }
+            importForm = ImportForm(try BankFile(data), named: name, for: current, in: ledger, at: .now)
+        } catch { notice = error.message }
+    }
+
+    func saveImport() {
+        guard let form = importForm, let new = form.plan, !new.isEmpty else { return }
+        let key = form.ids.key
+        do { try save { try $0.add(new, key: key) } } catch {
+            importForm?.problem = RegisterEditor.message(error)
+            return
+        }
+        importForm = nil
+        editor.canUndo(LedgerStep(name: "Import") { try $0.undo(new) } redo: { try $0.add(new, key: key) })
+        go(to: .account(new.account))
     }
 
     // MARK: Recovery code
@@ -355,7 +392,7 @@ final class LedgerModel: ObservableObject {
         guard let new = store?.ledger, new != ledger else { return }
         let old = ledger
         ledger = new
-        if new.accounts != old.accounts || new.transactions != old.transactions {
+        if new.accounts != old.accounts || new.transactions != old.transactions || new.bankRows != old.bankRows {
             groups = AccountGroup.all(in: new)
             netWorth = groups.map(\.total).total()
         }

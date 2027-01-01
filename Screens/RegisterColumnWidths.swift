@@ -3,14 +3,17 @@ import BudgieCore
 import SwiftUI
 
 enum RegisterColumn: String, CaseIterable {
-    case date, account, payee, category, memo, outflow, inflow, signed, balance
+    case date, account, payee, category, memo, outflow, inflow, signed, balance, imported
+
+    /// The setting that shows when transactions were imported.
+    static let importedSetting = "showsImported"
 
     var title: String { self == .signed ? "Amount" : rawValue.capitalized }
 
     var isMoney: Bool {
         switch self {
         case .outflow, .inflow, .signed, .balance: true
-        case .date, .account, .payee, .category, .memo: false
+        case .date, .account, .payee, .category, .memo, .imported: false
         }
     }
 
@@ -18,7 +21,7 @@ enum RegisterColumn: String, CaseIterable {
     /// The date's depends on how dates are shown.
     fileprivate func minimum(dateWidth: CGFloat) -> CGFloat {
         switch self {
-        case .date: dateWidth
+        case .date, .imported: dateWidth
         case .outflow, .inflow, .signed, .balance: 96
         case .account, .payee, .category, .memo: 60
         }
@@ -96,12 +99,12 @@ struct RegisterColumnWidths: Equatable {
 
     func minimum(_ column: RegisterColumn) -> CGFloat { column.minimum(dateWidth: dateWidth) }
 
-    init(width: CGFloat, showsAccount: Bool, columns style: AmountColumns, dateWidth: CGFloat = 92,
+    init(width: CGFloat, showsAccount: Bool, columns style: AmountColumns, showsImported: Bool = false, dateWidth: CGFloat = 92,
          amountWidths: [RegisterColumn: CGFloat] = [:], changes: ColumnChanges = .init()) {
         // An account's own register shows its balance instead of its name.
         let columns: [RegisterColumn] = [.date] + (showsAccount ? [.account] : []) + [.payee, .category, .memo]
-            + (style == .signed ? [.signed] : [.outflow, .inflow]) + (showsAccount ? [] : [.balance])
-        var normal: [RegisterColumn: CGFloat] = [.date: dateWidth, .outflow: 118, .inflow: 118, .signed: 118, .balance: 126]
+            + (style == .signed ? [.signed] : [.outflow, .inflow]) + (showsAccount ? [] : [.balance]) + (showsImported ? [.imported] : [])
+        var normal: [RegisterColumn: CGFloat] = [.date: dateWidth, .imported: dateWidth, .outflow: 118, .inflow: 118, .signed: 118, .balance: 126]
             .merging(amountWidths) { max($0, $1) }.filter { columns.contains($0.key) }
         let shares: [RegisterColumn: CGFloat] = [.account: 0.9, .payee: 1.1, .category: 1.2, .memo: 0.7].filter { columns.contains($0.key) }
         // The words get narrow before the money is pushed past the window's edge.

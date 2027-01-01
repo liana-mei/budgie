@@ -130,7 +130,9 @@ public final class LedgerStore {
         // Saving only adds and updates, so a record dropped here would come back the next time the app opens.
         guard ledger.accounts.keys.allSatisfy({ new.accounts[$0] != nil }),
               ledger.categories.keys.allSatisfy({ new.categories[$0] != nil }),
-              ledger.transactions.keys.allSatisfy({ new.transactions[$0] != nil }) else { throw StorageError.cannotSave }
+              ledger.transactions.keys.allSatisfy({ new.transactions[$0] != nil }),
+              ledger.bankRows.keys.allSatisfy({ new.bankRows[$0] != nil }),
+              ledger.importKey == nil || ledger.importKey == new.importKey else { throw StorageError.cannotSave }
         guard new != ledger else { return }
         let isFirst = ledger == Ledger()
         try save(new) { database throws(StorageError) in try Schema.save(new, over: ledger, in: database) }

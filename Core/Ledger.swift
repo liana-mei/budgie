@@ -6,13 +6,20 @@ public struct Ledger: Equatable, Sendable, Redacted {
     public private(set) var accounts: [RecordID<Account>: Account] = [:]
     public private(set) var categories: [RecordID<BudgetCategory>: BudgetCategory]
     public private(set) var transactions: [RecordID<LedgerTransaction>: LedgerTransaction] = [:]
+    /// What banks' files said. Kept after an import is undone or a transaction is deleted.
+    public private(set) var bankRows: [RecordID<BankRow>: BankRow] = [:]
+    /// How each account's bank lays out its files.
+    public private(set) var bankLayouts: [RecordID<Account>: BankLayout] = [:]
+    /// The secret behind the IDs of bank rows. It never changes once set, or old rows wouldn't be recognised.
+    public private(set) var importKey: Data?
 
     public init() {
-        categories = [BudgetCategory.openingBalance, .marketChange].reduce(into: [:]) { $0[$1.id] = $1 }
+        categories = [BudgetCategory.openingBalance, .marketChange, .uncategorized].reduce(into: [:]) { $0[$1.id] = $1 }
     }
 
     /// Rebuilds a saved ledger, checking every rule again. Built-in categories are added, not passed in.
-    public init(accounts: [Account], categories: [BudgetCategory], transactions: [LedgerTransaction]) throws(LedgerError) {
+    public init(accounts: [Account], categories: [BudgetCategory], transactions: [LedgerTransaction], bankRows: [BankRow] = [],
+                bankLayouts: [RecordID<Account>: BankLayout] = [:], importKey: Data? = nil) throws(LedgerError) {
         self.init()
         for account in accounts { try add(account) }
         // All of them first, because one can be listed before the category it is inside.
@@ -27,6 +34,15 @@ public struct Ledger: Equatable, Sendable, Redacted {
             try check(transaction, replacing: transaction)
             self.transactions[transaction.id] = transaction
         }
+        for row in bankRows {
+            guard self.bankRows[row.id] == nil else { throw .idAlreadyUsed }
+            guard self.accounts[row.account] != nil else { throw .unknownAccount }
+            guard self.transactions[row.transaction] != nil else { throw .unknownTransaction }
+            self.bankRows[row.id] = row
+        }
+        guard bankLayouts.keys.allSatisfy({ self.accounts[$0] != nil }) else { throw .unknownAccount }
+        self.bankLayouts = bankLayouts
+        self.importKey = importKey
     }
 
     // MARK: Accounts and categories. They are archived, never deleted, so old transactions still point somewhere.
@@ -162,6 +178,46 @@ public struct Ledger: Equatable, Sendable, Redacted {
         transactions[id]?.isDeleted = deleted
     }
 
+    // MARK: Bank files
+
+    /// Adds everything in an import, or nothing. `key` is the secret its IDs were made with.
+    public mutating func add(_ new: BankImport, key: Data) throws(LedgerError) {
+        guard importKey == nil || importKey == key else { throw .idAlreadyUsed }
+        var ledger = self
+        ledger.importKey = key
+        ledger.bankLayouts[new.account] = new.layout
+        for row in new.rows {
+            guard bankRows[row.id]?.isUndone ?? true else { throw .idAlreadyUsed }
+            ledger.bankRows[row.id] = row
+        }
+        for transaction in new.added {
+            // One left from an import that was undone is replaced.
+            guard transactions[transaction.id]?.isDeleted ?? true else { throw .idAlreadyUsed }
+            try ledger.check(transaction, replacing: nil)
+            ledger.transactions[transaction.id] = transaction
+        }
+        for (before, after) in new.settled {
+            guard transactions[before.id] == before else { throw .unknownTransaction }
+            try ledger.update(after)
+        }
+        self = ledger
+    }
+
+    /// Takes a whole import back. The layout is kept for the next try.
+    public mutating func undo(_ old: BankImport) throws(LedgerError) {
+        var ledger = self
+        for row in old.rows { ledger.bankRows[row.id]?.isUndone = true }
+        for transaction in old.added { try ledger.setDeleted(true, transaction.id) }
+        for (before, _) in old.settled { try ledger.restore(before) }
+        self = ledger
+    }
+
+    /// Transactions the bank hasn't settled yet. They show as upcoming and count toward nothing.
+    public var pendingTransactions: Set<RecordID<LedgerTransaction>> {
+        let pending = Set(bankRows.values.lazy.filter { $0.isPending && !$0.isUndone }.map(\.transaction))
+        return pending.isEmpty ? [] : pending.subtracting(bankRows.values.lazy.filter { !$0.isPending && !$0.isUndone }.map(\.transaction))
+    }
+
     /// The rules that depend on what kind of account or category each line names.
     private func check(_ new: LedgerTransaction, replacing old: LedgerTransaction?) throws(LedgerError) {
         // An old transaction may keep an archived account or category, but not gain one.
@@ -272,7 +328,17 @@ public struct Ledger: Equatable, Sendable, Redacted {
     /// order they were typed in. The ID breaks any tie left, so every device shows the same order.
     /// With an account, only the ones that touch it.
     public func activeTransactions(through date: CalendarDay? = nil, for account: RecordID<Account>? = nil) -> [LedgerTransaction] {
-        transactions.values
+        let pending = pendingTransactions
+        return sorted(transactions.values.filter { !pending.contains($0.id) }, through: date, for: account)
+    }
+
+    /// Pending ones, in the same order.
+    func upcomingTransactions(for account: RecordID<Account>?) -> [LedgerTransaction] {
+        sorted(pendingTransactions.compactMap { transactions[$0] }, through: nil, for: account)
+    }
+
+    private func sorted(_ entries: [LedgerTransaction], through date: CalendarDay?, for account: RecordID<Account>?) -> [LedgerTransaction] {
+        entries
             .filter { entry in counts(entry, through: date) && (account == nil || entry.lines.contains { $0.account == account }) }
             .sorted { a, b in
                 if a.date != b.date { return a.date < b.date }
@@ -290,7 +356,8 @@ public struct Ledger: Equatable, Sendable, Redacted {
     /// Every account's balance, including accounts with no transactions.
     public func balances(through date: CalendarDay? = nil) -> [RecordID<Account>: Money] {
         var totals = accounts.mapValues { _ in Money.zero }
-        for transaction in transactions.values where counts(transaction, through: date) {
+        let pending = pendingTransactions
+        for transaction in transactions.values where counts(transaction, through: date) && !pending.contains(transaction.id) {
             for line in transaction.lines {
                 if let account = line.account { totals[account, default: .zero] += line.amount }
             }

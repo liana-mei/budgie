@@ -93,6 +93,9 @@ struct Theme: Sendable {
     /// Blue for money in, orange for money out, and plain for nothing.
     func money(_ cents: Int) -> Color { cents == 0 ? text : cents < 0 ? moneyOut : moneyIn }
 
+    /// A pending amount is quiet, because it isn't in the balance yet.
+    func amount(_ row: RegisterRow) -> Color { row.isPending ? quiet : money(row.amount.cents) }
+
     private func font(_ face: Typeface, _ size: CGFloat) -> Font {
         switch face {
         case .sans: .system(size: size)

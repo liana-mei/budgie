@@ -264,6 +264,16 @@ CSV and Plaid feed the same pipeline, so adding Plaid later doesn't change the l
 5. **Clean the payee**, for example "SQ \*BLUE CUP 0423" to "Blue Cup". The original text is kept.
 6. **Categorize**, then place everything in a review queue.
 
+How importing a CSV file works:
+
+- You choose a file, and a window shows how each row will be read and what will happen to it. The columns are guessed and can be corrected. The layout is saved for that account. Amounts can be in one column or two, and money in and out can be swapped for banks that show spending as a plus.
+- Rows with no clear date or amount are listed as left out, never skipped quietly. There is a warning if new transactions are from before the account's opening balance, because the balance will change.
+- Imported transactions count at once, in a built-in "Uncategorized" category.
+- **Duplicates** are found by account, date, payee, amount and whether it is pending. The second of two identical rows in a file counts as number 2, so both survive, and both are recognised in the next file. A transaction you edited or deleted isn't imported again.
+- **Pending transactions** work like scheduled ones. They show as upcoming, at the top of the register, and count toward no balance. The final version takes a pending one's place by itself only if the account and amount are the same, the payee is the same or one name is the start of the other, and it is dated up to a week later. Between look-alikes, the closest names are paired first, then ones on the same day, then the oldest with the oldest. Your own changes to it stay. Anything less certain waits for your approval.
+- A whole import is one step to undo, until you quit. After that it can be imported again.
+- An optional Imported column in the register shows when each transaction was imported. It is hidden until you turn it on in Display.
+
 ### Categorization order
 
 1. Your explicit rules, by payee, amount range or account.
@@ -329,7 +339,7 @@ Sync comes in the last phase, but these are painful to add later:
 - Every record has a globally unique ID, and no other column has a uniqueness rule. SQLiteData [requires this](https://github.com/pointfreeco/sqlite-data/blob/main/Sources/SQLiteData/Documentation.docc/Articles/CloudKitSync.md).
 - Database changes only add tables or columns. They never rename or remove them.
 - Balances and budget totals are always calculated, never synced.
-- Record IDs are visible to Apple even when fields are encrypted. IDs built from bank data use a secret key, so amounts and payees can't be guessed from them.
+- Record IDs are visible to Apple even when fields are encrypted. IDs built from bank data use a secret key, so amounts and payees can't be guessed from them. The key is kept in the encrypted ledger and goes wherever the ledger does.
 
 ### What Apple can see
 
@@ -399,7 +409,10 @@ Build in small steps, each its own pull request with tests:
    - 4b: adding and editing accounts and transactions.
    - 4c: categories: nesting, order, colors, their Settings page and the right-hand panel.
    - 4d: encrypted ledger and backups with a recovery code, a reminder to keep an encrypted export elsewhere, and a way to start over when there is nothing to restore.
-5. CSV import: column mapping, duplicate removal, matching, payee cleanup and the review queue.
+5. CSV import, in three parts:
+   - 5a: reading a bank's file, column mapping, duplicate removal and pending transactions.
+   - 5b: the review queue, and matching with typed transactions and the other half of transfers.
+   - 5c: payee cleanup and category suggestions.
 6. Reconciliation, then scheduled transactions.
 
 ### Left out

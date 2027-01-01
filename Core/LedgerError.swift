@@ -27,7 +27,7 @@ public enum LedgerError: Error, Hashable, CaseIterable, Sendable {
         case .oneAccountPerPurchase: "Use one account per purchase. Enter a second transaction for the other account."
         case .categoryNeeded: "Money moving into or out of the budget needs a category."
         case .categoryNotAllowed: "This transfer can't have a category."
-        case .builtInCategory: "That category is reserved for opening balances or market changes."
+        case .builtInCategory: "That category is built in, so it can't be used here."
         case .notATrackingAccount: "Only tracking accounts can have market changes."
         case .unknownAccount: "The account doesn't exist."
         case .unknownCategory: "The category doesn't exist."

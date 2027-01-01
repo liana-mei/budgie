@@ -85,7 +85,7 @@ final class LedgerRulesTests: XCTestCase {
         }
         XCTAssertNotEqual(opening, market)
         XCTAssertEqual(Ledger().categories.keys.sorted { $0.uuid.uuidString < $1.uuid.uuidString }.map(\.uuid.uuidString),
-                       ["B0D61E00-0000-4000-8000-000000000001", "B0D61E00-0000-4000-8000-000000000002"])
+                       (1...3).map { "B0D61E00-0000-4000-8000-00000000000\($0)" })
     }
 
     func testUnknownAndRepeatedRecords() throws {

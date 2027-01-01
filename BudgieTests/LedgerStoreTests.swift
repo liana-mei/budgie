@@ -137,6 +137,18 @@ final class LedgerStoreTests: XCTestCase {
         XCTAssertTrue(store.backups.contains(kept[0]), "Never removed")
     }
 
+    func testALostImportKeyIsNoticed() throws {
+        let ids = BankRowID(nil)
+        try save(fake())
+        try open().change { ledger in
+            let file = try BankFile(Data("Date,Payee,Amount\n2001-01-05,Fake Shop,-5.00".utf8)), card = ledger.accounts.values.first { $0.kind == .creditCard }!
+            try ledger.add(BankImport(file, BankLayout(guessing: file, for: nil), into: card.id, of: ledger, at: .now, makeID: ids.make), key: ids.key)
+        }
+        XCTAssertEqual(try open().ledger.importKey, ids.key)
+        try edit("DELETE FROM secrets")
+        refused(.damaged) { _ = try open() }
+    }
+
     func testAVersion1ExportStillRestores() throws {
         let export = try EncryptedExport.seal(saveVersion1(), passphrase: phrase, appID: appID)
         let expected = try open().ledger

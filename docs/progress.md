@@ -12,7 +12,9 @@ Update this file in the same pull request as the work. The spec says what each s
 - [x] Phase 1.4c: categories: nesting, order, colors, Settings page
 - [x] Phase 1.4d, first part: encrypted ledger and backups, recovery code
 - [ ] Phase 1.4d, second part: export reminder, starting over (put off, see "For later")
-- [ ] Phase 1.5: CSV import
+- [x] Phase 1.5a: reading bank files, column mapping, duplicates, pending transactions
+- [ ] Phase 1.5b: review queue, matching typed transactions and transfers
+- [ ] Phase 1.5c: payee cleanup, category suggestions
 - [ ] Phase 1.6: reconciliation, scheduled transactions
 
 ## Notes for the next session
@@ -36,6 +38,13 @@ Update this file in the same pull request as the work. The spec says what each s
 - Undoing a rename can leave two accounts with the same name, if the old name was given to a new account in between. Balances stay right.
 - A row being typed is lost if the app quits before it is saved.
 - The Screens folder is shared code, but only Budgie Dev uses it so far. Its `LedgerModel` does the saving, searching, restoring and exporting. The main window and Settings screen are still in BudgieDev. Budgie doesn't link Core or Storage yet. It will once it has something to show.
+- To try importing, save the made-up bank files from the Saves tab in Budgie Dev's Settings, then import them in order.
+- Whether a transaction is pending, and when it was imported, comes from its bank rows. Neither is stored with the transaction itself.
+- Until 1.5b, importing a transaction you also typed adds a second one, and a transfer between two imported accounts shows as two uncategorized transactions.
+- For 1.5b: a pending transaction whose amount or name changed too much stays upcoming beside its final version, until it is deleted or can be matched. One the bank dropped stays too. The review mark needs a new column. Everything imported before then should count as not reviewed.
+- Files with one amount column and a separate column that says debit or credit can't be read correctly yet. Every amount looks like money in.
+- Choosing a different account in the import window guesses the columns again, so corrections made before that are lost.
+- For Phase 6: two devices that each import before their first sync make different secret keys, so the same row gets two IDs. One key has to win, and the other device's rows need new IDs.
 - Merging accounts or categories isn't built yet. It needs storage first.
 - Adding a transaction dated before a tracking account's last balance update shifts the balance after it. Step 1.6 should handle this along with stored statement balances.
 - Both apps are left out of test builds on purpose. Xcode gives an app built for testing permission to read the whole disk.

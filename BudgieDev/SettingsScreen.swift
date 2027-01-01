@@ -51,6 +51,7 @@ private struct DisplaySettings: View {
     @AppStorage(DateStyle.settingName) private var dates = DateStyle()
     @AppStorage(CategoryPalette.settingName) private var palette = CategoryPalette()
     @AppStorage(ClockTime.settingName) private var uses24Hours = ClockTime.macUses24Hours
+    @AppStorage(RegisterColumn.importedSetting) private var showsImported = false
     @StateObject private var typing = DateStyleTyping()
     @StateObject private var typingColors = CategoryPaletteTyping()
 
@@ -65,6 +66,7 @@ private struct DisplaySettings: View {
                 }
                 CategoryPaletteRow(typing: typingColors, palette: $palette)
                 DateStyleRow(typing: typing, dates: $dates, today: .today())
+                Toggle("Imported column", isOn: $showsImported).toggleStyle(.switch)
                 Toggle("24-hour time", isOn: $uses24Hours).toggleStyle(.switch)
             }
         }
@@ -91,6 +93,14 @@ private struct SavesSettings: View {
                 Text("Encrypted Export")
             } footer: {
                 Text("One file, locked with a passphrase. Keep it somewhere other than this Mac.")
+            }
+
+            Section {
+                LabeledContent("Made-up files to try importing") {
+                    TextButton("Save Files…") { saveFakeBankFiles() }
+                }
+            } header: {
+                Text("Fake Bank Files")
             }
 
             Section {
@@ -124,5 +134,19 @@ private struct SavesSettings: View {
         }
         .formStyle(.grouped)
         .font(theme.body)
+    }
+
+    private func saveFakeBankFiles() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose a folder for the made-up bank files."
+        panel.prompt = "Save Here"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        do {
+            for file in FakeBankFiles.all { try Data(file.text.utf8).write(to: folder.appending(path: file.name), options: .withoutOverwriting) }
+            model.notice = "Saved \(FakeBankFiles.all.count) made-up bank files."
+        } catch { model.notice = "The files couldn't all be saved. Some may already be in that folder." }
     }
 }

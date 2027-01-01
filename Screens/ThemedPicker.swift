@@ -37,11 +37,13 @@ struct ThemedPicker<Value: Hashable>: NSViewRepresentable {
             button.font = theme.bodyField
             button.menu = menu()
         }
-        button.select(button.menu?.items.first { $0.representedObject as? Value == selection })
+        // Nothing is shown for a choice that isn't in the list.
+        button.select(context.coordinator.values.firstIndex(of: selection).flatMap { button.menu?.item(withTag: $0 + 1) })
     }
 
     private func menu() -> NSMenu {
         let menu = NSMenu()
+        var count = 0
         for group in groups {
             if let name = group.name {
                 let header = NSMenuItem.sectionHeader(title: name)
@@ -51,7 +53,9 @@ struct ThemedPicker<Value: Hashable>: NSViewRepresentable {
             for option in group.options {
                 let item = NSMenuItem(title: option.title, action: nil, keyEquivalent: "")
                 item.attributedTitle = styled(option.title)
-                item.representedObject = option.value
+                // Counted from 1, because headings have 0.
+                count += 1
+                item.tag = count
                 menu.addItem(item)
             }
         }
@@ -69,7 +73,7 @@ struct ThemedPicker<Value: Hashable>: NSViewRepresentable {
         init(_ parent: ThemedPicker) { self.parent = parent }
 
         @objc func chose(_ button: NSPopUpButton) {
-            if let value = button.selectedItem?.representedObject as? Value { parent.selection = value }
+            if let tag = button.selectedItem?.tag, values.indices.contains(tag - 1) { parent.selection = values[tag - 1] }
         }
     }
 }

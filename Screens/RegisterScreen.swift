@@ -1,4 +1,5 @@
 import BudgieCore
+import BudgieStorage
 import SwiftUI
 
 /// How amounts are shown. Kept in the app's own settings, not in the ledger.
@@ -23,6 +24,7 @@ struct RegisterScreen: View {
     @AppStorage(AmountColumns.settingName) private var columns = AmountColumns.outAndIn
     @AppStorage(DateStyle.settingName) private var dates = DateStyle()
     @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
+    @AppStorage(RegisterColumn.importedSetting) private var showsImported = false
     @AppStorage(ColumnChanges.settingName) private var columnChanges = ColumnChanges()
     @StateObject private var scrolled = SidewaysScroll()
     @ObservedObject var editor: RegisterEditor
@@ -71,7 +73,8 @@ struct RegisterScreen: View {
             GeometryReader { space in
                 // The columns keep their widths beside the panel, so nothing jumps or gets cut short.
                 let widths = RegisterColumnWidths(width: space.size.width + (editor.newCategory == nil ? 0 : NewCategoryPanel.width),
-                                                  showsAccount: balance == nil, columns: columns, dateWidth: theme.ledgerWidth(dates.longest),
+                                                  showsAccount: balance == nil, columns: columns, showsImported: showsImported,
+                                                  dateWidth: theme.ledgerWidth(dates.longest),
                                                   amountWidths: longest.widths(theme), changes: columnChanges)
                 VStack(spacing: 0) {
                     RegisterHeadings(widths: widths, visible: space.size.width, scrolled: scrolled, changes: $columnChanges)
@@ -145,16 +148,20 @@ struct RegisterScreen: View {
         HStack(spacing: RegisterColumnWidths.gap) {
             cell(dates.text(row.date), widths[.date])
             if balance == nil { cell(row.account, widths[.account]) }
-            cell(row.payee, widths[.payee])
+            payee(row, widths[.payee])
             category(row, widths[.category])
             cell(row.memo, widths[.memo])
             if columns == .signed {
-                amount(row.amount.dollars, row.amount, widths[.signed])
+                amount(row.amount.dollars, row, widths[.signed])
             } else {
-                amount(row.amount < .zero ? row.amount.size : "", row.amount, widths[.outflow])
-                amount(row.amount < .zero ? "" : row.amount.size, row.amount, widths[.inflow])
+                amount(row.amount < .zero ? row.amount.size : "", row, widths[.outflow])
+                amount(row.amount < .zero ? "" : row.amount.size, row, widths[.inflow])
             }
-            if let balance = row.balance { BalanceText(money: balance).frame(width: widths[.balance], alignment: .trailing) }
+            if balance != nil {
+                Group { if let balance = row.balance { BalanceText(money: balance) } else { plain("") } }
+                    .frame(width: widths[.balance], alignment: .trailing)
+            }
+            if showsImported { cell(row.importedAt.map { dates.text(.today($0)) } ?? "", widths[.imported]) }
         }
         .padding(.horizontal, RegisterColumnWidths.margin)
         .frame(height: 26)
@@ -171,6 +178,17 @@ struct RegisterScreen: View {
         .accessibilityAddTraits(row.id == editor.selected ? .isSelected : [])
         .accessibilityAction(named: "Edit") { editor.beginEditing(row.id) }
         .accessibilityAction(named: "Delete") { editor.delete(row.id) }
+    }
+
+    private func payee(_ row: RegisterRow, _ width: CGFloat) -> some View {
+        HStack(spacing: 6) {
+            if row.isPending {
+                Image(systemName: "clock").font(theme.ledger).foregroundStyle(theme.quiet).accessibilityLabel("Pending")
+            }
+            plain(row.payee)
+        }
+        .help(row.isPending ? "Pending, so it isn't in the balance yet. \(row.payee)" : row.payee)
+        .frame(width: width, alignment: .leading)
     }
 
     private func cell(_ text: String, _ width: CGFloat) -> some View {
@@ -204,8 +222,8 @@ struct RegisterScreen: View {
         Text(text).font(theme.ledger).foregroundStyle(theme.text).lineLimit(1)
     }
 
-    private func amount(_ text: String, _ money: Money, _ width: CGFloat) -> some View {
-        Text(text).font(theme.ledger).foregroundStyle(theme.money(money.cents)).lineLimit(1).frame(width: width, alignment: .trailing)
+    private func amount(_ text: String, _ row: RegisterRow, _ width: CGFloat) -> some View {
+        Text(text).font(theme.ledger).foregroundStyle(theme.amount(row)).lineLimit(1).frame(width: width, alignment: .trailing)
     }
 }
 

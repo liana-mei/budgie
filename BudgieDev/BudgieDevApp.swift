@@ -5,6 +5,7 @@ import SwiftUI
 struct BudgieDevApp: App {
     @StateObject private var model = LedgerModel(
         folder: Startup.storage(for: .budgieDev).folder, appID: AppIdentity.budgieDev.appID, ledgerName: "Fake Ledger",
+        importMessage: "Fake data only. Never choose a file from your bank.",
         startingWith: { try FakeDataGenerator(seed: 1).year() })
 
     var body: some Scene {
@@ -19,6 +20,9 @@ struct BudgieDevApp: App {
                     .disabled(model.openingProblem != nil || model.isAsking)
                 Button("New Account…") { model.addAccount() }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
+                    .disabled(model.openingProblem != nil || model.isAsking)
+                Button("Import Bank File…") { model.chooseBankFile() }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
                     .disabled(model.openingProblem != nil || model.isAsking)
             }
             // Settings is a screen in the main window, not a window of its own.

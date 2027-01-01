@@ -7,6 +7,8 @@ public struct BudgetCategory: Identifiable, Hashable, Sendable, Redacted {
         case openingBalance
         /// Built in: gains and losses in tracking accounts.
         case marketChange
+        /// Built in: imported and not categorized yet.
+        case uncategorized
     }
 
     public let id: RecordID<BudgetCategory>
@@ -36,7 +38,7 @@ public struct BudgetCategory: Identifiable, Hashable, Sendable, Redacted {
         position = 0
     }
 
-    public var isBuiltIn: Bool { kind == .openingBalance || kind == .marketChange }
+    public var isBuiltIn: Bool { kind != .spending && kind != .income }
 
     // The IDs are the same on every device, so syncing never makes a second copy. Never change them.
     public static let openingBalance = BudgetCategory(
@@ -45,4 +47,7 @@ public struct BudgetCategory: Identifiable, Hashable, Sendable, Redacted {
     public static let marketChange = BudgetCategory(
         id: .init(UUID(uuid: (0xB0, 0xD6, 0x1E, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, 2))),
         name: "Market change", kind: .marketChange)
+    public static let uncategorized = BudgetCategory(
+        id: .init(UUID(uuid: (0xB0, 0xD6, 0x1E, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, 3))),
+        name: "Uncategorized", kind: .uncategorized)
 }
