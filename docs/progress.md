@@ -66,6 +66,7 @@ Update this file in the same pull request as the work. The spec says what each s
 - A pending transaction isn't matched with one you typed until it settles, so both show until then. Only the typed one counts.
 - A pending transaction the bank dropped stays until you delete it.
 - Separating leaves anything that was carried over: a memo, and for a pending transaction also the payee and category.
+- For later: the Source column could show a checkbox for each place a transaction came from (manual, import, and bank sync once it exists), so what was confirmed twice stands out. How it looks isn't decided.
 - To see a transfer matched and a tip to match by hand, import all six of the made-up bank files in order.
 - Files with one amount column and a separate column that says debit or credit can't be read correctly yet. Every amount looks like money in.
 - Choosing a different account in the import window guesses the columns again, so corrections made before that are lost.

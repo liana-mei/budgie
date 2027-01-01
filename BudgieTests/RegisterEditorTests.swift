@@ -687,7 +687,7 @@ final class RegisterEditorTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(place.minX, -1)
             XCTAssertLessThanOrEqual(min(place.maxX, place.minX + 900), 1001, "Its start, when it is wider than the window")
         }
-        XCTAssertEqual(x(), 0, accuracy: 30, "The next row starts back at its date")
+        XCTAssertEqual(x(), 0, accuracy: 1, "The next row starts back at its date")
         desk.editor.cancel()
 
         // Moving through the rows leaves the sideways position alone.

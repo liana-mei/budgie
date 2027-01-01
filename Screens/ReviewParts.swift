@@ -1,4 +1,5 @@
 import BudgieCore
+import Combine
 import SwiftUI
 
 /// The parts of All Transactions, from the top.
@@ -64,6 +65,34 @@ struct SectionHeading: View {
         .padding(.horizontal, RegisterColumnWidths.margin)
         .frame(height: theme.scaled(40), alignment: .center)
         .overlay(alignment: .bottom) { Divider() }
+    }
+}
+
+/// Marks a row to review. Pointing at it turns it into a check mark, and clicking it approves.
+struct ReviewDot: View {
+    @MainActor private final class Pointer: ObservableObject { @Published var isOver = false }
+
+    @Environment(\.theme) private var theme
+    @StateObject private var pointer = Pointer()
+    let approve: () -> Void
+
+    var body: some View {
+        Button(action: approve) {
+            ZStack {
+                if pointer.isOver {
+                    Image(systemName: "checkmark.circle").font(theme.body).foregroundStyle(theme.accent)
+                } else {
+                    Circle().fill(theme.accent).frame(width: theme.scaled(8), height: theme.scaled(8))
+                }
+            }
+            // All of it can be clicked, not only the dot.
+            .frame(width: RegisterColumnWidths.icon, height: theme.scaled(25))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { pointer.isOver = $0 }
+        .help("Approve")
+        .accessibilityLabel("To review")
     }
 }
 

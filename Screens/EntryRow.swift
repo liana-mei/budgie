@@ -32,7 +32,8 @@ struct EntryRow: View {
             if editor.draft?.choice == .split { splits }
             footer
         }
-        .padding(.horizontal, RegisterColumnWidths.margin)
+        .padding(.leading, RegisterColumnWidths.start)
+        .padding(.trailing, RegisterColumnWidths.margin)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.selection)
@@ -70,7 +71,7 @@ struct EntryRow: View {
 
     private var hiddenBoxes: some View {
         let gap = RegisterColumnWidths.gap
-        let share = (visible - RegisterColumnWidths.margin * 2 + gap) / CGFloat(hidden.count) - gap
+        let share = (visible - RegisterColumnWidths.start - RegisterColumnWidths.margin + gap) / CGFloat(hidden.count) - gap
         return HStack(spacing: gap) {
             ForEach(hidden, id: \.column) { box in
                 VStack(alignment: .leading, spacing: 2) {
@@ -138,7 +139,7 @@ struct EntryRow: View {
         .font(theme.body)
         .controlSize(.small)
         // Stays in view however far the row is scrolled.
-        .frame(width: visible - RegisterColumnWidths.margin * 2)
+        .frame(width: visible - RegisterColumnWidths.start - RegisterColumnWidths.margin)
         .offset(x: scrolled.x)
     }
 

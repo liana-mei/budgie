@@ -55,6 +55,8 @@ struct RegisterScreen: View {
     let search: String
 
     private static let newRow = "new"
+    /// Centers the icons between the edge and the date.
+    private static let iconStart = (RegisterColumnWidths.start - RegisterColumnWidths.icon) / 2
 
     /// Without any colors, the names line up with the heading.
     private var showsDots: Bool { ledger.categories.values.contains { $0.color != nil && $0.color != .blank } }
@@ -219,8 +221,18 @@ struct RegisterScreen: View {
                 .frame(width: widths[.source], alignment: .leading)
             }
         }
-        .padding(.horizontal, RegisterColumnWidths.margin)
+        .padding(.leading, RegisterColumnWidths.start)
+        .padding(.trailing, RegisterColumnWidths.margin)
         .frame(height: theme.scaled(26))
+        .overlay(alignment: .leading) {
+            if row.isPending {
+                Image(systemName: "clock").font(theme.ledger).foregroundStyle(theme.quiet)
+                    .help("Pending, so it isn't in the balance yet.")
+                    .accessibilityLabel("Pending")
+                    .frame(width: RegisterColumnWidths.icon)
+                    .padding(.leading, Self.iconStart)
+            }
+        }
         .background(isMarked ? theme.selection : theme.page)
         .overlay(alignment: .bottom) { Divider() }
         // Everything in the row moves as one, and so does the row.
@@ -238,15 +250,9 @@ struct RegisterScreen: View {
         // Outside what selects the row, because an approved row moves away.
         .overlay(alignment: .leading) {
             if row.isToReview && !isHidden {
-                Button("Approve", systemImage: "checkmark.circle") { approve([row.id]) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .font(theme.body)
-                    .foregroundStyle(theme.accent)
-                    .imageScale(.small)
-                    .frame(width: RegisterColumnWidths.margin - 2)
-                    .contentShape(.rect)
-                    .help("Approve")
+                ReviewDot { approve([row.id]) }
+                    .frame(width: RegisterColumnWidths.icon)
+                    .padding(.leading, Self.iconStart)
             }
         }
         .contextMenu {
@@ -270,9 +276,6 @@ struct RegisterScreen: View {
 
     private func payee(_ row: RegisterRow, _ width: CGFloat) -> some View {
         HStack(spacing: 6) {
-            if row.isPending {
-                Image(systemName: "clock").font(theme.ledger).foregroundStyle(theme.quiet).accessibilityLabel("Pending")
-            }
             let choices = matches[row.id.transaction] ?? []
             if MatchTag.isNeeded(row, choices) {
                 // The whole label if there is room beside the payee.
@@ -290,7 +293,7 @@ struct RegisterScreen: View {
                 plain(row.payee)
             }
         }
-        .help(row.isPending ? "Pending, so it isn't in the balance yet. \(row.payee)" : row.payee)
+        .help(row.payee)
         .frame(width: width, alignment: .leading)
     }
 
@@ -362,7 +365,8 @@ private struct RegisterHeadings: View {
                     }
             }
         }
-        .padding(.horizontal, RegisterColumnWidths.margin)
+        .padding(.leading, RegisterColumnWidths.start)
+        .padding(.trailing, RegisterColumnWidths.margin)
         .padding(.bottom, 6)
         .offset(x: -scrolled.x)
         .frame(width: visible, alignment: .leading)
@@ -403,6 +407,6 @@ private struct RegisterHeadings: View {
 
     private func edge(of column: RegisterColumn) -> CGFloat {
         let before = widths.columns.prefix { $0 != column }
-        return RegisterColumnWidths.margin + before.map { widths[$0] + RegisterColumnWidths.gap }.reduce(0, +) + widths[column]
+        return RegisterColumnWidths.start + before.map { widths[$0] + RegisterColumnWidths.gap }.reduce(0, +) + widths[column]
     }
 }

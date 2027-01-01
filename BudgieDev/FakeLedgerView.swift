@@ -30,7 +30,7 @@ struct FakeLedgerView: View {
                 ledger
             }
         }
-        .frame(minWidth: 1100, minHeight: 460)
+        .frame(minWidth: 1124, minHeight: 460)
         .tint(theme.accent)
         .sheet(item: $model.askingPassphrase) { PassphraseSheet(model: model, use: $0) }
         .sheet(isPresented: Binding { model.recoveryCode != nil } set: { if !$0, model.recoveryCode != nil { model.putOffRecoveryCode() } }) {
