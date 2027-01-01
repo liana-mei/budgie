@@ -54,6 +54,7 @@ struct EditCategoryPanel: View {
                             parent: Binding { category.parent } set: { editor.setParent($0) })
             }
             ColorPicks(color: Binding { category.color } set: { editor.setColor($0) }, isInside: category.parent != nil)
+            UseLines(use: ledger.use(of: category.id))
             if category.isArchived {
                 HStack {
                     TextButton("Unarchive") { editor.unarchive(category.id) }
@@ -113,6 +114,31 @@ private struct PanelLine<Content: View>: View {
             }
             content
         }
+    }
+}
+
+private struct UseLines: View {
+    @Environment(\.theme) private var theme
+    @AppStorage(DateStyle.settingName) private var dates = DateStyle()
+    let use: CategoryUse
+
+    var body: some View {
+        PanelLine(title: "Use") {
+            line("Transactions", use.transactions.formatted())
+            if let earliest = use.earliest, let latest = use.latest {
+                line("Earliest", dates.text(earliest))
+                line("Most recent", dates.text(latest))
+            }
+        }
+    }
+
+    private func line(_ name: String, _ value: String) -> some View {
+        HStack {
+            Text(name)
+            Spacer()
+            Text(value).font(theme.ledger)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -91,6 +91,30 @@ final class CategoryTests: XCTestCase {
         }
     }
 
+    func testUse() throws {
+        let card = Account(name: "Fake Card", kind: .creditCard)
+        try ledger.add(card)
+        func add(_ day: String, _ categories: [BudgetCategory]) throws -> LedgerTransaction {
+            let new = try LedgerTransaction(date: CalendarDay(day)!, payee: "Fake Shop", account: card.id, splits: categories.map { Split($0.id, Money(cents: 1)) })
+            try ledger.add(new)
+            return new
+        }
+        func check(_ count: Int, _ earliest: String?, _ latest: String?, line: UInt = #line) {
+            let use = ledger.use(of: food.id)
+            XCTAssertEqual(use.transactions, count, line: line)
+            XCTAssertEqual(use.earliest?.text, earliest, line: line)
+            XCTAssertEqual(use.latest?.text, latest, line: line)
+        }
+        check(0, nil, nil)
+        _ = try add("2001-02-10", [food, home])
+        _ = try add("2001-01-15", [food, food])
+        _ = try add("2001-03-01", [groceries])
+        let late = try add("2001-04-01", [food])
+        check(3, "2001-01-15", "2001-04-01")
+        try ledger.setDeleted(true, late.id)
+        check(2, "2001-01-15", "2001-02-10")
+    }
+
     func testRegisterRowsKnowPlacesAndColors() throws {
         let card = Account(name: "Fake Card", kind: .creditCard)
         try ledger.add(card)

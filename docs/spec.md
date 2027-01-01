@@ -158,6 +158,7 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 - Settings has three tabs: Display, Categories and Saves. Saves holds exports and backups.
 - Category names show as colored badges. Display settings can switch them to colored dots beside the name. The row being edited shows them the same way.
 - Display settings can replace the 12 standard category colors with your own list of hex codes, of any length. Categories keep the color they have until it is changed.
+- Opening a category shows how many transactions use it, and the earliest and most recent dates. Ones inside it aren't counted.
 - The Categories tab in Settings renames, reorders, colors and nests categories. Archiving one takes everything inside it along. Income and spending categories can't go inside each other, and two categories can share a name only in different places. A nested category uses the color of the one it is inside unless it has its own. Nesting has no fixed limit. Phase 2 decides which levels can hold budget money.
 
 ### Reconciliation

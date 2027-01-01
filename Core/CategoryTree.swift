@@ -48,7 +48,22 @@ public struct CategoryPlace: Identifiable, Hashable, Sendable, Redacted {
     public var id: RecordID<BudgetCategory> { category.id }
 }
 
+/// How often a category itself is used, without the ones inside it.
+public struct CategoryUse: Sendable {
+    /// A split counts once, however many of its lines use the category.
+    public let transactions: Int
+    /// Nil when it isn't used.
+    public let earliest: CalendarDay?
+    public let latest: CalendarDay?
+}
+
 extension Ledger {
+    /// Deleted transactions don't count.
+    public func use(of id: RecordID<BudgetCategory>) -> CategoryUse {
+        let days = transactions.values.filter { !$0.isDeleted && $0.lines.contains { $0.category == id } }.map(\.date)
+        return CategoryUse(transactions: days.count, earliest: days.min(), latest: days.max())
+    }
+
     /// Every category you made, archived ones too, each followed by the ones inside it. Spending comes before income.
     public func categoryTree() -> [CategoryPlace] {
         let own = categories.values.filter { !$0.isBuiltIn }
