@@ -75,6 +75,7 @@ final class RegisterEditor: ObservableObject {
     private var boxes: [EntryPlace: @MainActor (String) -> Bool] = [:]
     private var listTakesKeys: @MainActor () -> Void = {}
     private var payees: [String] = []
+    /// The date of the row just saved, for the one that opens after it.
     private var lastDate: CalendarDay?
     private var lastAccount: RecordID<Account>?
 
@@ -91,8 +92,11 @@ final class RegisterEditor: ObservableObject {
 
     // MARK: Opening and closing a row
 
+    /// Starts with today's date, unless this also saves a new row, which the next one then follows.
     func beginNew() {
+        let isFollowing = target == .new && draft != start
         guard leave() else { return }
+        if !isFollowing { lastDate = nil }
         openNew()
     }
 

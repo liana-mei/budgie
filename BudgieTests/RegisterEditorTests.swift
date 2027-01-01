@@ -53,6 +53,34 @@ final class RegisterEditorTests: XCTestCase {
         var entries: [LedgerTransaction] { ledger.activeTransactions() }
     }
 
+    func testANewRowStartsTodayUnlessItFollowsASavedOne() throws {
+        let desk = try Desk()
+        func fill(_ date: String) {
+            for text in [date, "Fake Grocer", "foo", "", "12.5"] { desk.tab(text) }
+        }
+        desk.editor.beginNew()
+        fill("2001-02-02")
+        desk.tab()
+        XCTAssertEqual(desk.editor.text(at: .date), "2001-02-02", "Follows the one just saved")
+        desk.editor.cancel()
+        desk.editor.beginNew()
+        XCTAssertEqual(desk.editor.text(at: .date), "2001-03-15", "Started fresh")
+
+        // Asking for a new row while one is typed saves it, so the next one follows it.
+        fill("2001-02-03")
+        desk.step { desk.editor.beginNew() }
+        XCTAssertEqual(desk.entries.count, 2)
+        XCTAssertEqual(desk.editor.text(at: .date), "2001-02-03")
+        // An untouched row has nothing to save, so this starts fresh.
+        desk.editor.beginNew()
+        XCTAssertEqual(desk.editor.text(at: .date), "2001-03-15")
+
+        // A date with only a day typed also counts from today.
+        fill("4")
+        desk.tab()
+        XCTAssertEqual(desk.entries.last?.date.text, "2001-03-04")
+    }
+
     func testTabbingThroughARowSavesItAndOpensTheNext() throws {
         let desk = try Desk()
         desk.editor.beginNew()
