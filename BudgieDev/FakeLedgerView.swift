@@ -30,7 +30,7 @@ struct FakeLedgerView: View {
                 ledger
             }
         }
-        .frame(minWidth: 1100, minHeight: 460)
+        .frame(minWidth: 1124, minHeight: 460)
         .tint(theme.accent)
         .sheet(item: $model.askingPassphrase) { PassphraseSheet(model: model, use: $0) }
         .sheet(isPresented: Binding { model.recoveryCode != nil } set: { if !$0, model.recoveryCode != nil { model.putOffRecoveryCode() } }) {
@@ -62,7 +62,7 @@ struct FakeLedgerView: View {
 
     private var ledger: some View {
         SidebarLayout {
-            Sidebar(groups: model.groups, netWorth: model.netWorth, screen: Binding { model.screen } set: { model.go(to: $0) },
+            Sidebar(groups: model.groups, netWorth: model.netWorth, reviewCount: model.reviewCount, screen: Binding { model.screen } set: { model.go(to: $0) },
                     addAccount: model.addAccount, editAccount: model.editAccount)
         } detail: {
             Group {
@@ -74,7 +74,7 @@ struct FakeLedgerView: View {
                         .onAppear { model.editor.undoManager = undoManager }
                 } else {
                     RegisterScreen(editor: model.editor, title: model.account?.name ?? "All Transactions", balance: model.account?.balance,
-                                   rows: model.rows, longest: model.longestAmounts, ledger: model.ledger, arrival: model.arrival,
+                                   rows: model.rows, longest: model.longestAmounts, ledger: model.ledger, matches: model.matches, arrival: model.arrival,
                                    search: model.search)
                         .toolbar {
                             // Without this, everything sits at the left.

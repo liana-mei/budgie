@@ -38,6 +38,10 @@ public struct RegisterRow: Identifiable, Hashable, Sendable, Redacted {
     public let isPending: Bool
     /// It came from a bank's file. Otherwise it was typed in.
     public let isImported: Bool
+    /// It was imported and is waiting for you to approve it.
+    public let isToReview: Bool
+    /// It was joined with another transaction, such as one you typed.
+    public let isMatched: Bool
 
     /// One for each category that has a color, without repeats.
     public var colors: [CategoryColor] {
@@ -46,11 +50,13 @@ public struct RegisterRow: Identifiable, Hashable, Sendable, Redacted {
 }
 
 extension Ledger {
-    /// Newest first, after any that are pending. With no account, it lists every account's rows.
+    /// Newest first, after any that are pending. With no account, it lists every account's rows, and the ones to review
+    /// come between the two. There, each transaction has one row, so a transfer isn't approved twice.
     public func register(for only: RecordID<Account>? = nil) -> [RegisterRow] {
         var rows: [RegisterRow] = []
         var balance = Money.zero
         let imported = Set(bankRows.values.lazy.filter { !$0.isUndone }.map(\.transaction))
+        let waiting = toReview, matched = Set(bankRows.values.lazy.filter { !$0.isUndone && $0.joined != nil }.map(\.transaction))
         let places = Dictionary(uniqueKeysWithValues: categoryTree().map { ($0.id, $0) })
         let settled = activeTransactions(for: only)
         for (index, transaction) in (settled + upcomingTransactions(for: only)).enumerated() {
@@ -79,10 +85,16 @@ extension Ledger {
                     amount: amount,
                     balance: only == nil || isPending ? nil : balance,
                     isPending: isPending,
-                    isImported: imported.contains(transaction.id)))
+                    isImported: imported.contains(transaction.id),
+                    isToReview: !isPending && waiting.contains(transaction.id),
+                    isMatched: matched.contains(transaction.id)))
             }
         }
-        return rows.reversed()
+        rows.reverse()
+        guard only == nil, !waiting.isEmpty else { return rows }
+        // The side the money left, if it is a transfer.
+        let sides = Dictionary(rows.lazy.filter(\.isToReview).map { ($0.id.transaction, $0) }) { $0.amount <= $1.amount ? $0 : $1 }
+        return rows.filter(\.isPending) + rows.filter { sides[$0.id.transaction]?.id == $0.id } + rows.filter { !$0.isPending && !$0.isToReview }
     }
 
     private func transfer(to others: [RecordID<Account>]) -> String {

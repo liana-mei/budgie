@@ -86,6 +86,10 @@ struct LongestAmounts: Equatable {
 struct RegisterColumnWidths: Equatable {
     static let gap: CGFloat = 12
     static let margin: CGFloat = 16
+    /// For the icon that says a row is pending or to review. It has no heading, and can't be hidden or resized.
+    static let icon: CGFloat = 24
+    /// Where the first heading starts.
+    static let start = margin + icon
 
     let columns: [RegisterColumn]
     private let dateWidth: CGFloat
@@ -110,7 +114,7 @@ struct RegisterColumnWidths: Equatable {
         let shares: [RegisterColumn: CGFloat] = [.account: 0.9, .payee: 1.1, .category: 1.2, .memo: 0.7].filter { columns.contains($0.key) }
         // The words get narrow before the money is pushed past the window's edge.
         let least = shares.keys.map { $0.minimum(dateWidth: dateWidth) }.reduce(0, +)
-        let rest = max(0, width - least - normal.values.reduce(0, +) - Self.gap * CGFloat(columns.count - 1) - Self.margin * 2)
+        let rest = max(0, width - least - normal.values.reduce(0, +) - Self.gap * CGFloat(columns.count - 1) - Self.start - Self.margin)
         let total = shares.values.reduce(0, +)
         if shares.isEmpty { normal[.date, default: 0] += rest }
         for (column, share) in shares { normal[column] = column.minimum(dateWidth: dateWidth) + rest * share / total }
@@ -131,7 +135,7 @@ struct RegisterColumnWidths: Equatable {
     }
 
     /// Every column, with the gaps and margins. Wider than the window once columns have been widened.
-    var total: CGFloat { sum(widths) + Self.gap * CGFloat(columns.count - 1) + Self.margin * 2 }
+    var total: CGFloat { sum(widths) + Self.gap * CGFloat(columns.count - 1) + Self.start + Self.margin }
 
     /// The changes after dragging a column's right edge. Only that column changes, unless the columns would
     /// no longer fill the window. Then the next one takes up the space.

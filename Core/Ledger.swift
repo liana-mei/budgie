@@ -48,6 +48,7 @@ public struct Ledger: Equatable, Sendable, Redacted {
             guard self.bankRows[row.id] == nil else { throw .idAlreadyUsed }
             guard self.accounts[row.account] != nil else { throw .unknownAccount }
             guard self.transactions[row.transaction] != nil else { throw .unknownTransaction }
+            guard row.joined.map({ self.transactions[$0.from] != nil }) ?? true else { throw .unknownTransaction }
             guard row.file.map({ self.importedFiles[$0] != nil }) ?? true else { throw .unknownFile }
             self.bankRows[row.id] = row
         }
@@ -238,6 +239,14 @@ public struct Ledger: Equatable, Sendable, Redacted {
         guard importKey == nil || importKey == key else { throw .idAlreadyUsed }
         var ledger = self
         ledger.importKey = key
+        try ledger.place(new)
+        for (_, change) in new.joins { try ledger.apply(change) }
+        self = ledger
+    }
+
+    /// Everything in an import except its matches, which are worked out from this.
+    mutating func place(_ new: BankImport) throws(LedgerError) {
+        var ledger = self
         ledger.bankLayouts[new.account] = new.layout
         ledger.importedFiles[new.source.id] = new.source
         for row in new.rows {
@@ -260,6 +269,7 @@ public struct Ledger: Equatable, Sendable, Redacted {
     /// Takes a whole import back. The layout is kept for the next try.
     public mutating func undo(_ old: BankImport) throws(LedgerError) {
         var ledger = self
+        for (_, change) in old.joins.reversed() { try ledger.undo(change) }
         for row in old.rows { ledger.bankRows[row.id]?.isUndone = true }
         for transaction in old.added { try ledger.setDeleted(true, transaction.id) }
         for (before, _) in old.settled { try ledger.restore(before) }
@@ -279,6 +289,24 @@ public struct Ledger: Equatable, Sendable, Redacted {
         for transaction in transactions { try ledger.restore(transaction) }
         for row in rows { ledger.bankRows[row.id] = row }
         self = ledger
+    }
+
+    /// Refused if something it changes is no longer as it was.
+    public mutating func apply(_ change: ReviewChange) throws(LedgerError) {
+        guard change.transactions.allSatisfy({ transactions[$0.before.id] == $0.before }), change.rows.allSatisfy({ bankRows[$0.before.id] == $0.before })
+        else { throw .unknownTransaction }
+        try put(change.transactions.map(\.after), change.rows.map(\.after))
+    }
+
+    public mutating func undo(_ change: ReviewChange) throws(LedgerError) {
+        try put(change.transactions.map(\.before), change.rows.map(\.before))
+    }
+
+    /// Exactly as given, deleted or not.
+    private mutating func put(_ transactions: [LedgerTransaction], _ rows: [BankRow]) throws(LedgerError) {
+        for transaction in transactions { try check(transaction, replacing: transaction) }
+        for transaction in transactions { self.transactions[transaction.id] = transaction }
+        for row in rows { bankRows[row.id] = row }
     }
 
     /// Transactions the bank hasn't settled yet. They show as upcoming and count toward nothing.

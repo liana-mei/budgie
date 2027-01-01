@@ -13,7 +13,7 @@ Update this file in the same pull request as the work. The spec says what each s
 - [x] Phase 1.4d, first part: encrypted ledger and backups, recovery code
 - [ ] Phase 1.4d, second part: export reminder, starting over (put off, see "For later")
 - [x] Phase 1.5a: reading bank files, column mapping, duplicates, pending transactions, payee cleanup, Source column and panel, choosing columns
-- [ ] Phase 1.5b: review queue, matching typed transactions and transfers
+- [x] Phase 1.5b: reviewing imports, matching typed transactions and transfers
 - [ ] Phase 1.5c: category suggestions
 - [ ] Phase 1.6: reconciliation, scheduled transactions
 - [x] Phase 1.7a: ready-made themes, light and dark, text size (built before 1.5b)
@@ -61,8 +61,13 @@ Update this file in the same pull request as the work. The spec says what each s
 - Each bank row keeps the name the import gave its payee. If the transaction has a different one, you renamed it, and later imports learn from that.
 - File names have been kept since version 5 of the database. Earlier imports say the name wasn't recorded.
 - Payee cleanup works from a fixed list of prefixes in `Core/PayeeNames.swift`. It leaves cities and states in the name, and capitalizes names such as McFake as Mcfake.
-- Until 1.5b, importing a transaction you also typed adds a second one, and a transfer between two imported accounts shows as two uncategorized transactions.
-- For 1.5b: a pending transaction whose amount or name changed too much stays upcoming beside its final version, until it is deleted or can be matched. One the bank dropped stays too. The review mark needs a new column. Everything imported before then should count as not reviewed.
+- Matching is in `Core/Review.swift`. Each bank row has its own review mark, and remembers which transaction it came from if that was joined to another. The one that was taken in is only marked as deleted, so separating brings it back exactly.
+- Everything imported before version 7 of the database counts as not reviewed. Matches among those are offered, never made automatically. Only a new import joins anything by itself.
+- A pending transaction isn't matched with one you typed until it settles, so both show until then. Only the typed one counts.
+- A pending transaction the bank dropped stays until you delete it.
+- Separating leaves anything that was carried over: a memo, and for a pending transaction also the payee and category.
+- For later: the Source column could show a checkbox for each place a transaction came from (manual, import, and bank sync once it exists), so what was confirmed twice stands out. How it looks isn't decided.
+- To see a transfer matched and a tip to match by hand, import all six of the made-up bank files in order.
 - Files with one amount column and a separate column that says debit or credit can't be read correctly yet. Every amount looks like money in.
 - Choosing a different account in the import window guesses the columns again, so corrections made before that are lost.
 - For Phase 6: two devices that each import before their first sync make different secret keys, so the same row gets two IDs. One key has to win, and the other device's rows need new IDs.

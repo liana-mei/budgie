@@ -20,6 +20,7 @@ public struct TransactionSource: Identifiable, Equatable, Sendable, Redacted {
         public let row: BankRow
         /// Nil for anything imported before file names were kept.
         public let file: ImportedFile?
+        public let account: String
 
         public var id: RecordID<BankRow> { row.id }
 
@@ -35,16 +36,17 @@ public struct TransactionSource: Identifiable, Equatable, Sendable, Redacted {
 
     public let id: RecordID<LedgerTransaction>
     public let payee: String
-    /// Nil if it was imported, or typed before this was kept.
+    /// Nil if nobody typed it, or if that was before this was kept.
     public let enteredAt: Date?
-    /// The final version comes before the pending one. Empty if it was typed.
+    /// The final version comes before the pending one. Empty if it was only typed.
     public let records: [Record]
 }
 
 extension Ledger {
     /// Each imported transaction's rows, the final version before the pending one. Never an empty list.
+    /// The far side of a transfer is left out, because the payee comes from the side that was kept.
     var importedRows: [RecordID<LedgerTransaction>: [BankRow]] {
-        Dictionary(grouping: bankRows.values.filter { !$0.isUndone }, by: \.transaction).mapValues(Self.inOrder)
+        Dictionary(grouping: bankRows.values.filter { !$0.isUndone && $0.joined?.kind != .transfer }, by: \.transaction).mapValues(Self.inOrder)
     }
 
     private static func inOrder(_ rows: [BankRow]) -> [BankRow] {
@@ -56,6 +58,6 @@ extension Ledger {
         guard let entry = transactions[id], !entry.isDeleted else { return nil }
         let rows = Self.inOrder(bankRows.values.filter { $0.transaction == id && !$0.isUndone })
         return TransactionSource(id: id, payee: entry.payee, enteredAt: entry.enteredAt,
-                                 records: rows.map { row in .init(row: row, file: row.file.flatMap { importedFiles[$0] }) })
+                                 records: rows.map { row in .init(row: row, file: row.file.flatMap { importedFiles[$0] }, account: accounts[row.account]?.name ?? "") })
     }
 }

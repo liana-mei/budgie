@@ -44,6 +44,10 @@ final class LedgerModel: ObservableObject {
     /// In the whole register on screen, before searching.
     @Published private(set) var longestAmounts = LongestAmounts()
     @Published private(set) var netWorth = Money.zero
+    /// How many imported transactions are waiting to be approved.
+    @Published private(set) var reviewCount = 0
+    /// What each of them could be joined to.
+    @Published private(set) var matches: [RecordID<LedgerTransaction>: [MatchChoice]] = [:]
     /// Read from the disk only while something shows it.
     @Published private(set) var backups: [BackupRow] = []
     /// Set when the saved ledger can't be opened. Only restoring a backup is possible then.
@@ -282,7 +286,7 @@ final class LedgerModel: ObservableObject {
         go(to: .account(new.account))
         // A search could hide them.
         search = ""
-        show(Arrival(added: new.addedIDs, settled: new.settledIDs, isWaiting: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
+        show(Arrival(added: new.addedIDs, settled: new.changedIDs, isWaiting: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
     }
 
     /// Gives payees imported earlier the names a new import would.
@@ -491,6 +495,8 @@ final class LedgerModel: ObservableObject {
         if new.accounts != old.accounts || new.transactions != old.transactions || new.bankRows != old.bankRows {
             groups = AccountGroup.all(in: new)
             netWorth = groups.map(\.total).total()
+            reviewCount = new.toReview.count
+            matches = MatchChoice.all(in: new, dates: dates)
         }
         // A restore can bring back a ledger without the account on screen.
         if case .account(let id) = screen, new.accounts[id] == nil { screen = .allTransactions } else { loadRegister() }

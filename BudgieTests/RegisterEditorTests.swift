@@ -588,7 +588,7 @@ final class RegisterEditorTests: XCTestCase {
         let desk: () -> Ledger
         var body: some View {
             RegisterScreen(editor: editor, title: "Fake Checking", balance: .zero, rows: desk().register(for: editor.account),
-                           longest: LongestAmounts(desk().register(for: editor.account)), ledger: desk(), search: "")
+                           longest: LongestAmounts(desk().register(for: editor.account)), ledger: desk(), matches: [:], search: "")
         }
     }
     private final class KeyWindow: NSWindow {
@@ -687,7 +687,7 @@ final class RegisterEditorTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(place.minX, -1)
             XCTAssertLessThanOrEqual(min(place.maxX, place.minX + 900), 1001, "Its start, when it is wider than the window")
         }
-        XCTAssertEqual(x(), 0, accuracy: 30, "The next row starts back at its date")
+        XCTAssertEqual(x(), 0, accuracy: 1, "The next row starts back at its date")
         desk.editor.cancel()
 
         // Moving through the rows leaves the sideways position alone.

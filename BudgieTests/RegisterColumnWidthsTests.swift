@@ -79,8 +79,8 @@ final class RegisterColumnWidthsTests: XCTestCase {
 
     func testWordsGetNarrowBeforeTheBalanceLeavesTheWindow() {
         let money: [RegisterColumn: CGFloat] = [.outflow: 131, .inflow: 131, .balance: 146]
-        let widths = RegisterColumnWidths(width: 860, showsAccount: false, columns: .outAndIn, dateWidth: 158, amountWidths: money)
-        XCTAssertEqual(total(widths), 860, accuracy: 0.01)
+        let widths = RegisterColumnWidths(width: 884, showsAccount: false, columns: .outAndIn, dateWidth: 158, amountWidths: money)
+        XCTAssertEqual(total(widths), 884, accuracy: 0.01)
         for (column, width) in money { XCTAssertEqual(widths[column], width) }
         for column in [RegisterColumn.payee, .category, .memo] { XCTAssertGreaterThanOrEqual(widths[column], 60) }
     }
