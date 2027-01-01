@@ -21,7 +21,8 @@ struct ImportSheet: View {
         .font(theme.body)
         .foregroundStyle(theme.text)
         .background(theme.page)
-        .frame(width: theme.scaled(1080), height: theme.scaled(500))
+        // Large text takes room from the payees instead of pushing the buttons off a small screen.
+        .frame(width: min(theme.scaled(1080), 1240), height: min(theme.scaled(500), 620))
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { TextButton("Cancel", action: cancel) }
             ToolbarItem(placement: .confirmationAction) { TextButton("Import", action: save).disabled(form.plan?.isEmpty ?? true) }
