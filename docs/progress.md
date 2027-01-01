@@ -16,6 +16,8 @@ Update this file in the same pull request as the work. The spec says what each s
 - [ ] Phase 1.5b: review queue, matching typed transactions and transfers
 - [ ] Phase 1.5c: category suggestions
 - [ ] Phase 1.6: reconciliation, scheduled transactions
+- [x] Phase 1.7a: ready-made themes, light and dark, text size (built before 1.5b)
+- [ ] Phase 1.7b: editing colors and fonts, your own themes, theme files
 
 ## Notes for the next session
 
@@ -37,6 +39,8 @@ Update this file in the same pull request as the work. The spec says what each s
 - A tracking account's balance can't be updated for a date before its last recorded balance. Step 1.6 can allow it once stored balances are handled.
 - Undoing a rename can leave two accounts with the same name, if the old name was given to a new account in between. Balances stay right.
 - A row being typed is lost if the app quits before it is saved.
+- Themes are in `Screens/Themes.swift`. `madeReadable()` strengthens any color that is too faint, so the colors on screen can differ slightly from the ones written there. Sizes that hold text go through `theme.scaled`.
+- Names and amounts in the sidebar keep the Mac's own text color, so they stay readable on its selection highlight.
 - The Screens folder is shared code, but only Budgie Dev uses it so far. Its `LedgerModel` does the saving, searching, restoring and exporting. The main window and Settings screen are still in BudgieDev. Budgie doesn't link Core or Storage yet. It will once it has something to show.
 - To try importing, save the made-up bank files from the Saves tab in Budgie Dev's Settings, then import them in order.
 - Whether a transaction is pending, and when it was imported, comes from its bank rows. Neither is stored with the transaction itself.

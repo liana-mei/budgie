@@ -141,7 +141,7 @@ struct EntryRow: View {
             }
         }
         .padding(.horizontal, 4)
-        .frame(width: width, height: 22)
+        .frame(width: width, height: theme.scaled(22))
         .background {
             // While the cursor is here the whole box is the badge, so the text can still be changed.
             if look == .badges, category != nil, isFocused { RoundedRectangle(cornerRadius: 4).fill(theme.badge(color)).padding(2) }
@@ -170,14 +170,14 @@ struct FocusedBox: PreferenceKey {
 }
 
 struct SuggestionList: View {
-    static let rowHeight: CGFloat = 24
     static let mostRows = 8
 
     @Environment(\.theme) private var theme
     @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     @ObservedObject var editor: RegisterEditor
 
-    static func height(_ count: Int) -> CGFloat { CGFloat(min(count, mostRows)) * rowHeight }
+    static func height(_ count: Int, _ theme: Theme) -> CGFloat { CGFloat(min(count, mostRows)) * rowHeight(theme) }
+    private static func rowHeight(_ theme: Theme) -> CGFloat { theme.scaled(24) }
 
     /// "+ New Category" stays in view under the list, however long it is.
     private var scrolling: [(index: Int, suggestion: RegisterEditor.Suggestion)] {
@@ -198,7 +198,7 @@ struct SuggestionList: View {
                 line(last, editor.suggestions.count - 1)
             }
         }
-        .frame(height: Self.height(editor.suggestions.count))
+        .frame(height: Self.height(editor.suggestions.count, theme))
         .background(theme.page)
         .border(theme.accent)
     }
@@ -215,7 +215,7 @@ struct SuggestionList: View {
             }
         }
             .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: Self.rowHeight, maxHeight: Self.rowHeight, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: Self.rowHeight(theme), maxHeight: Self.rowHeight(theme), alignment: .leading)
             .background(index == editor.highlighted ? theme.selection : theme.page)
             .contentShape(.rect)
             .onTapGesture { editor.choose(suggestion) }

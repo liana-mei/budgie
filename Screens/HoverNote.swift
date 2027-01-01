@@ -79,8 +79,9 @@ private struct NoteText: View {
         Text(text)
             .font(theme.body)
             .foregroundStyle(theme.text)
-            .frame(width: 300, alignment: .leading)
+            .frame(width: theme.scaled(300), alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             .padding(12)
+            .background(theme.page)
     }
 }

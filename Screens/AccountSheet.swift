@@ -36,9 +36,9 @@ struct AccountSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .formStyle(.grouped)
+        .themedForm()
         .font(theme.body)
-        .frame(width: 440)
+        .frame(width: theme.scaled(440))
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { TextButton("Cancel", action: cancel) }
             ToolbarItem(placement: .confirmationAction) { TextButton(form.purpose == .add ? "Add" : "Save", action: save) }

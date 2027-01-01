@@ -18,6 +18,43 @@ struct Theme: Sendable {
     struct Shade: Hashable, Sendable {
         let light: UInt32
         let dark: UInt32
+
+        /// How far apart two colors are in brightness, from 1 to 21. Small text needs at least 4.5 to be easy to read.
+        static func contrast(_ a: UInt32, _ b: UInt32) -> Double {
+            func brightness(_ hex: UInt32) -> Double {
+                func part(_ shift: UInt32) -> Double {
+                    let c = Double(hex >> shift & 0xFF) / 255
+                    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+                }
+                return 0.2126 * part(16) + 0.7152 * part(8) + 0.0722 * part(0)
+            }
+            let (x, y) = (brightness(a), brightness(b))
+            return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+        }
+
+        /// What this color looks like when some of it covers another.
+        func over(_ page: Shade, _ strength: Double) -> Shade {
+            Shade(light: Self.mix(page.light, light, strength), dark: Self.mix(page.dark, dark, strength))
+        }
+
+        private static func mix(_ a: UInt32, _ b: UInt32, _ amount: Double) -> UInt32 {
+            [UInt32(16), 8, 0].reduce(0) { sum, shift in
+                let (from, to) = (Double(a >> shift & 0xFF), Double(b >> shift & 0xFF))
+                return sum | UInt32((from + (to - from) * amount).rounded()) << shift
+            }
+        }
+
+        /// The same color, made just dark or light enough to stand out from every one of these.
+        func standingOut(from pages: [Shade], by least: Double) -> Shade {
+            func adjusted(_ hex: UInt32, _ pages: [UInt32], toward end: UInt32) -> UInt32 {
+                for step in 0...50 {
+                    let new = Self.mix(hex, end, Double(step) / 50)
+                    if pages.allSatisfy({ Self.contrast(new, $0) > least }) { return new }
+                }
+                return end
+            }
+            return Shade(light: adjusted(light, pages.map(\.light), toward: 0x000000), dark: adjusted(dark, pages.map(\.dark), toward: 0xFFFFFF))
+        }
     }
 
     var baseSize: CGFloat = 13
@@ -32,6 +69,7 @@ struct Theme: Sendable {
     var moneyInShade = Shade(light: 0x1F5FA8, dark: 0x7DB3F0)
     var moneyOutShade = Shade(light: 0xA84B08, dark: 0xF0A35E)
     var bannerShade = Shade(light: 0xE9EAEC, dark: 0x35383C)
+    var sidebarShade = Shade(light: 0xF3F4F5, dark: 0x26282B)
     var pageShade = Shade(light: 0xFFFFFF, dark: 0x1E1E1E)
     var selectionShade = Shade(light: 0xE6EDF6, dark: 0x2A3646)
     var lineShade = Shade(light: 0xC9CCD1, dark: 0x4B4F55)
@@ -47,6 +85,29 @@ struct Theme: Sendable {
     /// How much of a category's color its badge has.
     var badgeStrength = 0.24
 
+    /// The same theme with any color that is too faint to read made stronger.
+    func madeReadable() -> Theme {
+        var new = self
+        let pages = [pageShade, sidebarShade, bannerShade, selectionShade]
+        new.textShade = textShade.standingOut(from: pages, by: 7)
+        for color in [\Theme.quietShade, \.accentShade, \.moneyInShade, \.moneyOutShade] {
+            new[keyPath: color] = self[keyPath: color].standingOut(from: pages, by: 4.6)
+        }
+        new.categoryShades = categoryShades.mapValues { $0.standingOut(from: [pageShade, selectionShade], by: 3.1) }
+        // Names have to be readable on badges too, even ones in your own black or white. Paler badges come first, then stronger text.
+        let colors = new.categoryShades.values + [0x000000, 0xFFFFFF].map { Shade(light: $0, dark: $0) }
+        func badges(_ strength: Double) -> [Shade] { [pageShade, selectionShade].flatMap { page in colors.map { $0.over(page, strength) } } }
+        let strengths = stride(from: badgeStrength, through: 0.16, by: -0.02)
+        new.badgeStrength = strengths.first { new.textShade.standingOut(from: badges($0), by: 4.55) == new.textShade } ?? 0.16
+        new.textShade = new.textShade.standingOut(from: badges(new.badgeStrength), by: 4.55)
+        return new
+    }
+
+    /// A length that grows and shrinks with the text.
+    func scaled(_ length: CGFloat) -> CGFloat { (length * scale).rounded() }
+    var scale: CGFloat { baseSize / 13 }
+    var panelWidth: CGFloat { scaled(310) }
+
     // MARK: What screens use
 
     var navigation: Font { font(navigationFace, baseSize) }
@@ -61,6 +122,7 @@ struct Theme: Sendable {
     var moneyIn: Color { color(moneyInShade) }
     var moneyOut: Color { color(moneyOutShade) }
     var banner: Color { color(bannerShade) }
+    var sidebar: Color { color(sidebarShade) }
     var page: Color { color(pageShade) }
     var selection: Color { color(selectionShade) }
     var line: Color { color(lineShade) }

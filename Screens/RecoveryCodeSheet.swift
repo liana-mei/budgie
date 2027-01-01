@@ -25,9 +25,9 @@ struct RecoveryCodeSheet: View {
                     + (replacesOld ? " Backups made before now still open with your old code." : ""))
             }
         }
-        .formStyle(.grouped)
+        .themedForm()
         .font(theme.body)
-        .frame(width: 480)
+        .frame(width: theme.scaled(480))
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { TextButton(replacesOld ? "Cancel" : "Later", action: cancel) }
             ToolbarItem(placement: .confirmationAction) { TextButton("I've Saved It", action: keep) }

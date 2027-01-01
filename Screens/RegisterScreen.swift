@@ -90,7 +90,7 @@ struct RegisterScreen: View {
             .padding()
             GeometryReader { space in
                 // The columns keep their widths beside the panel, so nothing jumps or gets cut short.
-                let widths = RegisterColumnWidths(width: space.size.width + (editor.newCategory == nil && source == nil ? 0 : NewCategoryPanel.width),
+                let widths = RegisterColumnWidths(width: space.size.width + (editor.newCategory == nil && source == nil ? 0 : theme.panelWidth),
                                                   showsAccount: balance == nil, columns: columns, hidden: choices[showsAccount: balance == nil],
                                                   dateWidth: theme.ledgerWidth(dates.longest),
                                                   amountWidths: longest.widths(theme), changes: columnChanges)
@@ -143,7 +143,7 @@ struct RegisterScreen: View {
         .overlayPreferenceValue(FocusedBox.self) { box in
             GeometryReader { space in
                 if let box, !editor.suggestions.isEmpty {
-                    let frame = space[box], height = SuggestionList.height(editor.suggestions.count)
+                    let frame = space[box], height = SuggestionList.height(editor.suggestions.count, theme)
                     // Opens upwards when there is no room below.
                     let fits = frame.maxY + height <= space.size.height || frame.minY < height
                     SuggestionList(editor: editor)
@@ -199,12 +199,12 @@ struct RegisterScreen: View {
             }
         }
         .padding(.horizontal, RegisterColumnWidths.margin)
-        .frame(height: 26)
+        .frame(height: theme.scaled(26))
         .background(isMarked ? theme.selection : theme.page)
         .overlay(alignment: .bottom) { Divider() }
         // Everything in the row moves as one, and so does the row.
         .geometryGroup()
-        .frame(height: isHidden ? 0 : 26, alignment: .bottom)
+        .frame(height: isHidden ? 0 : theme.scaled(26), alignment: .bottom)
         .clipped()
         .opacity(isHidden ? 0 : 1)
         .geometryGroup()

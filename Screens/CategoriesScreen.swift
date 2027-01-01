@@ -48,7 +48,7 @@ struct CategoriesScreen: View {
     }
 
     private func list(_ places: [CategoryPlace]) -> some View {
-        let rows = CategoryRows(places)
+        let rows = CategoryRows(places, scale: theme.scale)
         return ScrollViewReader { scroll in
             GeometryReader { space in
                 ScrollView {
@@ -56,7 +56,7 @@ struct CategoriesScreen: View {
                         // One list, not one for each heading. A row that moved to another list would keep its old look.
                         ForEach(rows.lines) { line in
                             switch line {
-                            case .heading(let title): heading(title)
+                            case .heading(let title): heading(title, rows.headingHeight)
                             case .category(let place): CategoryRow(editor: editor, place: place, look: look)
                             }
                         }
@@ -109,14 +109,14 @@ struct CategoriesScreen: View {
             .onEnded { _ in editor.drop() }
     }
 
-    private func heading(_ title: String) -> some View {
+    private func heading(_ title: String, _ height: Double) -> some View {
         Text(title)
             .textCase(.uppercase)
             .font(theme.body)
             .foregroundStyle(theme.accent)
             .padding(.horizontal)
             .padding(.bottom, 6)
-            .frame(height: CategoryRows.headingHeight, alignment: .bottom)
+            .frame(height: height, alignment: .bottom)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -125,6 +125,7 @@ struct CategoriesScreen: View {
 private struct CategoryRowContent: View {
     static let handleWidth: CGFloat = 14
 
+    @Environment(\.theme) private var theme
     let place: CategoryPlace
     let look: CategoryLook
     /// The handle is in use. The list's own copy stays behind, faded.
@@ -141,7 +142,7 @@ private struct CategoryRowContent: View {
                 .padding(.leading, isArchived || isLifted ? 0 : CGFloat(place.depth) * 22)
         }
         .padding(.horizontal)
-        .frame(height: CategoryRows.rowHeight)
+        .frame(height: theme.scaled(28))
     }
 
     /// Where a name at this depth starts.

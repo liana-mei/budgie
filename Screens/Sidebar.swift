@@ -47,6 +47,7 @@ struct Sidebar: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
                 Divider()
@@ -57,7 +58,8 @@ struct Sidebar: View {
             }
             .padding([.horizontal, .bottom])
         }
-        .navigationSplitViewColumnWidth(min: 250, ideal: 280)
+        .background(theme.sidebar)
+        .navigationSplitViewColumnWidth(min: theme.scaled(250), ideal: theme.scaled(280))
     }
 
     /// The list can clear its selection, but some screen is always showing.

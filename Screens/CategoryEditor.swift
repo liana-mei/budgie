@@ -213,7 +213,7 @@ final class CategoryEditor: ObservableObject {
         guard dragged != nil else { return }
         lifted.place = CGPoint(x: point.x - start.x, y: point.y - lifted.grip)
         guard (0...width).contains(point.x), let row = rows.inUse(at: point.y - lifted.listTop) else { return dragLeft() }
-        drag(over: row.id, at: row.height, of: CategoryRows.rowHeight)
+        drag(over: row.id, at: row.height, of: rows.rowHeight)
     }
 
     /// The top and bottom quarters of a row mean beside it. The middle means inside it.
@@ -330,12 +330,14 @@ final class LiftedRow: ObservableObject {
 
 /// The list on screen: three groups under headings. Every line has a fixed height, so a point can be matched to its row.
 struct CategoryRows {
-    static let headingHeight = 44.0
-    static let rowHeight = 28.0
+    let headingHeight: Double
+    let rowHeight: Double
 
     let groups: [(title: String, places: [CategoryPlace])]
 
-    init(_ places: [CategoryPlace]) {
+    /// `scale` is 1 at the standard text size.
+    init(_ places: [CategoryPlace], scale: Double = 1) {
+        (headingHeight, rowHeight) = ((44 * scale).rounded(), (28 * scale).rounded())
         let inUse = places.filter { !$0.category.isArchived }
         groups = [("Spending", inUse.filter { $0.category.kind != .income }), ("Income", inUse.filter { $0.category.kind == .income }),
                   ("Archived", places.filter(\.category.isArchived))].filter { !$0.1.isEmpty }
@@ -361,12 +363,12 @@ struct CategoryRows {
     func inUse(at distance: Double) -> (id: RecordID<BudgetCategory>, height: Double)? {
         var top = 0.0
         for group in groups {
-            top += Self.headingHeight
-            let index = Int(((distance - top) / Self.rowHeight).rounded(.down))
+            top += headingHeight
+            let index = Int(((distance - top) / rowHeight).rounded(.down))
             if group.places.indices.contains(index) {
-                return group.places[index].category.isArchived ? nil : (group.places[index].id, distance - top - Double(index) * Self.rowHeight)
+                return group.places[index].category.isArchived ? nil : (group.places[index].id, distance - top - Double(index) * rowHeight)
             }
-            top += Double(group.places.count) * Self.rowHeight
+            top += Double(group.places.count) * rowHeight
         }
         return nil
     }

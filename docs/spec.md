@@ -367,11 +367,14 @@ With balances only, net worth is accurate only on dates you entered a balance. T
 
 ### Theming
 
-All styling comes from one theme file: base font size, navigation, header and ledger fonts, and core colors for light and dark. Screens can't set their own fonts or colors, and a build check enforces that.
+All styling comes from one theme: base font size, navigation, header and ledger fonts, and core colors for light and dark. Screens can't set their own fonts or colors, and a build check enforces that.
 
 - The starting font is Azeret Mono everywhere. It's a free font you install on the Mac. If it's missing, macOS's own monospaced font stands in. Colors are greys, with blue for money in and orange for money out.
+- There are eight ready-made themes, each with light and dark colors: Grey (the starting one), High Contrast, and six based on popular editor themes: Catppuccin, Solarized, Gruvbox, Nord, Rosé Pine and Tokyo Night. Their colors are adjusted where needed, so text always has a contrast of at least 4.5.
+- The Display tab in Settings chooses the theme, the text size, and light, dark or whatever the Mac uses. Rows, boxes and panels grow with the text. These choices are kept in the app's settings, not in the ledger.
+- Category colors aren't part of a theme. The standard ones shift slightly to stand out in each theme, and your own hex colors stay exactly as you set them.
 - The ledger font must have equal-width digits so columns line up.
-- You edit the theme in Settings with a live preview, and can import or export it.
+- You can make your own themes in a panel on the right of the Display tab, with a live preview, and import or export them.
 - Theme files hold no financial data, so they can live in git.
 
 ### Code structure
@@ -393,7 +396,7 @@ Each phase ends with something you can use and a check it must pass. Real data w
 | 1. Ledger | Accounts, splits, transfers, CSV import, payee cleanup, reconciliation, scheduled items, backups | Importing overlapping files adds no duplicates; a backup restores exactly; then one real statement reconciles to the cent |
 | 2. Budget | Monthly assignments, cards, tracking accounts, past and future months | The worked month above matches; the balance check holds on random data |
 | 3. Categorization | Rules, history, local model, bulk and retroactive changes | A bulk change can be fully undone; the build rejects cloud models |
-| 4. Charts and theme editor | The three charts, theme settings | Chart totals equal ledger totals |
+| 4. Charts | The three charts | Chart totals equal ledger totals |
 | 5. Plaid | Bank feeds next to CSV | A bank switched from CSV to Plaid creates no duplicates |
 | 6. iCloud and iPhone | Sync, then the iPhone app | Two devices edited offline, including the same split, end up identical and balanced |
 
@@ -418,6 +421,9 @@ Build in small steps, each its own pull request with tests:
    - 5b: the review queue, and matching with typed transactions and the other half of transfers.
    - 5c: category suggestions.
 6. Reconciliation, then scheduled transactions.
+7. Theming, moved up from Phase 4 and built before 5b, in two parts:
+   - 7a: ready-made themes, light and dark, and text size.
+   - 7b: editing colors and fonts, your own themes, and theme files.
 
 ### Left out
 

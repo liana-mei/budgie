@@ -24,13 +24,14 @@ struct CategoryMark: View {
     let color: CategoryColor?
     /// For archived ones. Their badges are grey, because quiet text is hard to read on a color.
     var isQuiet = false
+    /// At the standard text size.
     var height: CGFloat = 20
 
     var body: some View {
         switch look {
         case .badges:
             text.padding(.horizontal, 7)
-                .frame(height: height)
+                .frame(height: theme.scaled(height))
                 .background { RoundedRectangle(cornerRadius: 5).fill(theme.badge(isQuiet ? nil : color)) }
         case .dots:
             HStack(spacing: 8) {

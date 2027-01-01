@@ -73,35 +73,66 @@ final class ScreensTests: XCTestCase {
             let (x, y) = (brightness(a), brightness(b))
             return (max(x, y) + 0.05) / (min(x, y) + 0.05)
         }
-        let theme = Theme()
-        for shade in [theme.textShade, theme.quietShade, theme.accentShade, theme.moneyInShade, theme.moneyOutShade] {
-            // White and macOS's dark background, the banner, the row being typed and the page.
-            for (light, dark) in [(0xFFFFFF, 0x1E1E1E), (theme.bannerShade.light, theme.bannerShade.dark),
-                                  (theme.selectionShade.light, theme.selectionShade.dark), (theme.pageShade.light, theme.pageShade.dark)] as [(UInt32, UInt32)] {
-                XCTAssertGreaterThan(contrast(shade.light, light), 4.5)
-                XCTAssertGreaterThan(contrast(shade.dark, dark), 4.5)
+        for choice in ThemeChoice.allCases {
+            let theme = choice.theme()
+            for shade in [theme.textShade, theme.quietShade, theme.accentShade, theme.moneyInShade, theme.moneyOutShade] {
+                // White and macOS's dark background, the banner, the row being typed and the page.
+                for (light, dark) in [(0xFFFFFF, 0x1E1E1E), (theme.bannerShade.light, theme.bannerShade.dark), (theme.sidebarShade.light, theme.sidebarShade.dark),
+                                      (theme.selectionShade.light, theme.selectionShade.dark), (theme.pageShade.light, theme.pageShade.dark)] as [(UInt32, UInt32)] {
+                    XCTAssertGreaterThan(contrast(shade.light, light), 4.5, choice.name)
+                    XCTAssertGreaterThan(contrast(shade.dark, dark), 4.5, choice.name)
+                }
+            }
+            // Names on badges, which mix the color with what is behind.
+            func mix(_ top: UInt32, _ under: UInt32) -> UInt32 {
+                [16, 8, 0].reduce(0) { sum, shift in
+                    let (a, b) = (Double(top >> UInt32(shift) & 0xFF), Double(under >> UInt32(shift) & 0xFF))
+                    return sum | UInt32(a * theme.badgeStrength + b * (1 - theme.badgeStrength)) << UInt32(shift)
+                }
+            }
+            for shade in theme.categoryShades.values + [0x000000, 0xFFFFFF].map({ Theme.Shade(light: $0, dark: $0) }) {
+                for page in [theme.pageShade, theme.selectionShade] {
+                    XCTAssertGreaterThan(contrast(theme.textShade.light, mix(shade.light, page.light)), 4.5, choice.name)
+                    XCTAssertGreaterThan(contrast(theme.textShade.dark, mix(shade.dark, page.dark)), 4.5, choice.name)
+                }
+            }
+            // A dot isn't text, so 3 is enough.
+            XCTAssertEqual(Set(theme.categoryShades.keys), Set(CategoryColor.standard))
+            for shade in theme.categoryShades.values {
+                for page in [theme.pageShade, theme.selectionShade] {
+                    XCTAssertGreaterThan(contrast(shade.light, page.light), 3)
+                    XCTAssertGreaterThan(contrast(shade.dark, page.dark), 3)
+                }
             }
         }
-        // Names on badges, which mix the color with what is behind.
-        func mix(_ top: UInt32, _ under: UInt32) -> UInt32 {
-            [16, 8, 0].reduce(0) { sum, shift in
-                let (a, b) = (Double(top >> UInt32(shift) & 0xFF), Double(under >> UInt32(shift) & 0xFF))
-                return sum | UInt32(a * theme.badgeStrength + b * (1 - theme.badgeStrength)) << UInt32(shift)
-            }
+    }
+
+    func testTheGreyThemeIsTheStartingOne() {
+        let grey = ThemeChoice.grey.theme(), start = Theme()
+        for color in [\Theme.textShade, \.quietShade, \.accentShade, \.moneyInShade, \.moneyOutShade, \.pageShade] {
+            XCTAssertEqual(grey[keyPath: color], start[keyPath: color])
         }
-        for shade in theme.categoryShades.values + [0x000000, 0xFFFFFF].map({ Theme.Shade(light: $0, dark: $0) }) {
-            for page in [theme.pageShade, theme.selectionShade] {
-                XCTAssertGreaterThan(contrast(theme.textShade.light, mix(shade.light, page.light)), 4.5)
-                XCTAssertGreaterThan(contrast(theme.textShade.dark, mix(shade.dark, page.dark)), 4.5)
-            }
+        XCTAssertEqual(grey.categoryShades, start.categoryShades)
+        XCTAssertEqual(Set(ThemeChoice.allCases.map { $0.theme().pageShade }).count, ThemeChoice.allCases.count)
+    }
+
+    func testSizesFollowTheText() {
+        for size in TextSize.allCases {
+            let theme = ThemeChoice.grey.theme(size), font = theme.ledgerField
+            XCTAssertEqual(font.pointSize, CGFloat(size.rawValue))
+            XCTAssertLessThan(font.ascender - font.descender + font.leading, theme.scaled(22), "Text fits its box")
         }
-        // A dot isn't text, so 3 is enough.
-        XCTAssertEqual(Set(theme.categoryShades.keys), Set(CategoryColor.standard))
-        for shade in theme.categoryShades.values {
-            for page in [theme.pageShade, theme.selectionShade] {
-                XCTAssertGreaterThan(contrast(shade.light, page.light), 3)
-                XCTAssertGreaterThan(contrast(shade.dark, page.dark), 3)
-            }
-        }
+        XCTAssertEqual(ThemeChoice.grey.theme().scaled(26), 26)
+    }
+
+    @MainActor
+    func testTheModeCoversTheWholeApp() {
+        defer { ThemeMode.match.apply() }
+        ThemeMode.dark.apply()
+        XCTAssertEqual(NSApplication.shared.appearance?.name, .darkAqua)
+        ThemeMode.light.apply()
+        XCTAssertEqual(NSApplication.shared.appearance?.name, .aqua)
+        ThemeMode.match.apply()
+        XCTAssertNil(NSApplication.shared.appearance)
     }
 }

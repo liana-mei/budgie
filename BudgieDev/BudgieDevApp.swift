@@ -10,7 +10,7 @@ struct BudgieDevApp: App {
 
     var body: some Scene {
         Window("Budgie Dev", id: "main") {
-            FakeLedgerView(model: model)
+            FakeLedgerView(model: model).chosenTheme()
         }
         .defaultSize(width: 1280, height: 760)
         .commands {
