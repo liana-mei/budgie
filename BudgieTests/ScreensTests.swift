@@ -26,11 +26,14 @@ final class ScreensTests: XCTestCase {
         try ledger.add(food)
         try ledger.add(LedgerTransaction(date: CalendarDay("2001-02-03")!, payee: "Fake Café", memo: "Fake note", account: card.id,
                                          splits: [Split(food.id, Money(cents: 123_450))]))
-        let row = try XCTUnwrap(ledger.register().first)
-        for found in ["", "cafe", "FOOD", "note", "1234.5", "$1,234.50", "2001-02", "cafe food", " card "] {
-            XCTAssertTrue(row.matches(found), found)
+        let rows = ledger.register(), row = try XCTUnwrap(rows.first)
+        let search = RegisterSearch(rows, dates: try XCTUnwrap(DateStyle(rawValue: "mmm d yyyy")))
+        for found in ["", "cafe", "FOOD", "note", "1234.5", "$1,234.50", "2001-02", "Feb", "cafe food", " card "] {
+            XCTAssertEqual(search.rows(matching: found), rows, found)
         }
-        for missed in ["rent", "cafe rent", "99"] { XCTAssertFalse(row.matches(missed), missed) }
+        for missed in ["rent", "cafe rent", "99", "cardfake"] { XCTAssertEqual(search.rows(matching: missed), [], missed) }
+        // The row being edited stays in the list.
+        XCTAssertEqual(search.rows(matching: "rent", keeping: row.id), rows)
     }
 
     /// Checks the font on this Mac, or the one that stands in for it.

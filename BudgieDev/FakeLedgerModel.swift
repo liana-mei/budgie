@@ -48,7 +48,7 @@ final class FakeLedgerModel: ObservableObject {
         }
     }
     @Published var search = "" {
-        didSet { if search != oldValue { filterRows() } }
+        didSet { if search != oldValue { searchChanged() } }
     }
     @Published var accountForm: AccountForm?
     @Published var askingPassphrase: PassphraseUse?
@@ -76,7 +76,10 @@ final class FakeLedgerModel: ObservableObject {
     private var dates: DateStyle { UserDefaults.standard.string(forKey: DateStyle.settingName).flatMap(DateStyle.init) ?? DateStyle() }
 
     /// The lists built here show dates, so they are built again.
-    func datesChanged() { refresh() }
+    func datesChanged() {
+        prepared = nil
+        refresh()
+    }
 
     var ledger: Ledger { store?.ledger ?? Ledger() }
 
@@ -84,7 +87,12 @@ final class FakeLedgerModel: ObservableObject {
     private let appID: String
     private var store: LedgerStore?
     /// Every row of the register on screen, before searching.
-    private var register: [RegisterRow] = []
+    private var register: [RegisterRow] = [] {
+        didSet { prepared = nil }
+    }
+    /// The same rows, ready to search. Made when a search starts.
+    private var prepared: RegisterSearch?
+    private var searching: Task<Void, Never>?
 
     init(folder: URL, appID: String) {
         self.folder = folder
@@ -308,8 +316,27 @@ final class FakeLedgerModel: ObservableObject {
         filterRows()
     }
 
+    /// Waits for a short pause in typing. Clearing the search shows everything at once.
+    private func searchChanged() {
+        searching?.cancel()
+        if search.isEmpty { return filterRows() }
+        searching = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            if !Task.isCancelled { self?.filterRows() }
+        }
+    }
+
     private func filterRows() {
-        rows = search.isEmpty ? register : register.filter { $0.matches(search, dates: dates) || editor.target == .row($0.id) }
+        searching?.cancel()
+        if search.isEmpty {
+            rows = register
+            return
+        }
+        let ready = prepared ?? RegisterSearch(register, dates: dates)
+        prepared = ready
+        var open: RegisterRow.ID?
+        if case .row(let id) = editor.target { open = id }
+        rows = ready.rows(matching: search, keeping: open)
     }
 }
 

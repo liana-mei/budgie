@@ -248,13 +248,3 @@ private struct RegisterHeadings: View {
         return RegisterColumnWidths.margin + before.map { widths[$0] + RegisterColumnWidths.gap }.reduce(0, +) + widths[column]
     }
 }
-
-extension RegisterRow {
-    /// Every word must appear somewhere in the row. Amounts match with or without the dollar sign and commas.
-    func matches(_ search: String, dates: DateStyle = .init()) -> Bool {
-        let places = [date.text, dates.text(date), account, payee, memo, fullDetail, amount.size, amount.size.filter { $0 != "," }]
-        return search.split(whereSeparator: \.isWhitespace).allSatisfy { word in
-            places.contains { $0.localizedStandardContains(String(word)) }
-        }
-    }
-}
