@@ -4,9 +4,9 @@ import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The saved fake ledger, ready for the screens, plus the backup and export actions.
+/// The saved ledger, ready for the screens, plus the backup and export actions. Both apps can use it.
 @MainActor
-final class FakeLedgerModel: ObservableObject {
+final class LedgerModel: ObservableObject {
     struct BackupRow: Identifiable {
         let backup: Backup
         let madeAt: Date?
@@ -32,9 +32,14 @@ final class FakeLedgerModel: ObservableObject {
         var isExport: Bool { if case .export = self { true } else { false } }
     }
 
+    /// The saved ledger as the screens show it.
+    @Published private(set) var ledger = Ledger()
     @Published private(set) var groups: [AccountGroup] = []
     @Published private(set) var rows: [RegisterRow] = []
+    /// In the whole register on screen, before searching.
+    @Published private(set) var longestAmounts = LongestAmounts()
     @Published private(set) var netWorth = Money.zero
+    /// Read from the disk only while something shows it.
     @Published private(set) var backups: [BackupRow] = []
     /// Set when the saved ledger can't be opened. Only restoring a backup is possible then.
     @Published private(set) var openingProblem: StorageError?
@@ -45,10 +50,11 @@ final class FakeLedgerModel: ObservableObject {
             search = ""
             editor.select(nil)
             loadRegister()
+            loadBackups()
         }
     }
     @Published var search = "" {
-        didSet { if search != oldValue { filterRows() } }
+        didSet { if search != oldValue { searchChanged() } }
     }
     @Published var accountForm: AccountForm?
     @Published var askingPassphrase: PassphraseUse?
@@ -75,26 +81,32 @@ final class FakeLedgerModel: ObservableObject {
     private var uses24Hours: Bool { UserDefaults.standard.object(forKey: ClockTime.settingName) as? Bool ?? ClockTime.macUses24Hours }
     private var dates: DateStyle { UserDefaults.standard.string(forKey: DateStyle.settingName).flatMap(DateStyle.init) ?? DateStyle() }
 
-    /// The lists built here show dates, so they are built again.
-    func datesChanged() { refresh() }
-
-    var ledger: Ledger { store?.ledger ?? Ledger() }
-
     private let folder: URL
     private let appID: String
+    private let ledgerName: String
     private var store: LedgerStore?
     /// Every row of the register on screen, before searching.
-    private var register: [RegisterRow] = []
+    private var register: [RegisterRow] = [] {
+        didSet {
+            prepared = nil
+            longestAmounts = LongestAmounts(register)
+        }
+    }
+    /// The same rows, ready to search. Made when a search starts.
+    private var prepared: RegisterSearch?
+    private var searching: Task<Void, Never>?
 
-    init(folder: URL, appID: String) {
+    /// `ledgerName` starts the suggested name of an export. `first` fills a ledger that has nothing in it yet.
+    init(folder: URL, appID: String, ledgerName: String, startingWith first: (() throws -> Ledger)? = nil) {
         self.folder = folder
         self.appID = appID
+        self.ledgerName = ledgerName
         do {
             let store = try LedgerStore(folder: folder, appID: appID)
             self.store = store
-            if store.ledger == Ledger() {
-                let fake = try FakeDataGenerator(seed: 1).year()
-                try store.change { $0 = fake }
+            if let first, store.ledger == Ledger() {
+                let new = try first()
+                try store.change { $0 = new }
             }
         } catch {
             openingProblem = error as? StorageError ?? .cannotSave
@@ -204,7 +216,7 @@ final class FakeLedgerModel: ObservableObject {
         panel.prompt = "Continue"
         panel.canCreateDirectories = true
         panel.allowedContentTypes = Self.exportType
-        panel.nameFieldStringValue = EncryptedExport.fileName(ledger: "Fake Ledger")
+        panel.nameFieldStringValue = EncryptedExport.fileName(ledger: ledgerName)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         ask(.export(url))
     }
@@ -271,19 +283,29 @@ final class FakeLedgerModel: ObservableObject {
         refresh()
     }
 
+    /// Builds again only what the change affects.
     private func refresh() {
+        loadBackups()
+        // Added to any other message, never in place of it.
+        if let problem = store?.backupProblem { notice = [notice, problem.message].compactMap { $0 }.joined(separator: "\n\n") }
+        guard let new = store?.ledger, new != ledger else { return }
+        let old = ledger
+        ledger = new
+        if new.accounts != old.accounts || new.transactions != old.transactions {
+            groups = AccountGroup.all(in: new)
+            netWorth = groups.map(\.total).total()
+        }
+        // A restore can bring back a ledger without the account on screen.
+        if case .account(let id) = screen, new.accounts[id] == nil { screen = .allTransactions } else { loadRegister() }
+        categoryEditor.refresh()
+    }
+
+    /// Only the Saves tab and the recovery screen list them.
+    private func loadBackups() {
+        guard screen == .settings(.saves) || openingProblem != nil else { return }
         backups = LedgerStore.backups(in: folder)
             .map { BackupRow(backup: $0, madeAt: $0.madeAt, dates: dates, uses24Hours: uses24Hours) }
             .sorted { ($0.madeAt ?? .distantPast) > ($1.madeAt ?? .distantPast) }
-        // Added to any other message, never in place of it.
-        if let problem = store?.backupProblem { notice = [notice, problem.message].compactMap { $0 }.joined(separator: "\n\n") }
-        guard let ledger = store?.ledger else { return }
-        groups = AccountGroup.all(in: ledger)
-        netWorth = ledger.netWorth()
-        // A restore can bring back a ledger without the account on screen.
-        if case .account(let id) = screen, ledger.accounts[id] == nil { screen = .allTransactions }
-        loadRegister()
-        categoryEditor.refresh()
     }
 
     // MARK: Register
@@ -308,8 +330,27 @@ final class FakeLedgerModel: ObservableObject {
         filterRows()
     }
 
+    /// Waits for a short pause in typing. Clearing the search shows everything at once.
+    private func searchChanged() {
+        searching?.cancel()
+        if search.isEmpty { return filterRows() }
+        searching = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            if !Task.isCancelled { self?.filterRows() }
+        }
+    }
+
     private func filterRows() {
-        rows = search.isEmpty ? register : register.filter { $0.matches(search, dates: dates) || editor.target == .row($0.id) }
+        searching?.cancel()
+        if search.isEmpty {
+            rows = register
+            return
+        }
+        let ready = prepared ?? RegisterSearch(register, dates: dates)
+        prepared = ready
+        var open: RegisterRow.ID?
+        if case .row(let id) = editor.target { open = id }
+        rows = ready.rows(matching: search, keeping: open)
     }
 }
 

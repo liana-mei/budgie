@@ -35,7 +35,7 @@ Update this file in the same pull request as the work. The spec says what each s
 - A tracking account's balance can't be updated for a date before its last recorded balance. Step 1.6 can allow it once stored balances are handled.
 - Undoing a rename can leave two accounts with the same name, if the old name was given to a new account in between. Balances stay right.
 - A row being typed is lost if the app quits before it is saved.
-- The Screens folder is shared code, but only Budgie Dev uses it so far. Budgie doesn't link Core or Storage yet. It will once it has something to show.
+- The Screens folder is shared code, but only Budgie Dev uses it so far. Its `LedgerModel` does the saving, searching, restoring and exporting. The main window and Settings screen are still in BudgieDev. Budgie doesn't link Core or Storage yet. It will once it has something to show.
 - Merging accounts or categories isn't built yet. It needs storage first.
 - Adding a transaction dated before a tracking account's last balance update shifts the balance after it. Step 1.6 should handle this along with stored statement balances.
 - Both apps are left out of test builds on purpose. Xcode gives an app built for testing permission to read the whole disk.

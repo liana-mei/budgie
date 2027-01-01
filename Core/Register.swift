@@ -45,7 +45,7 @@ extension Ledger {
         var rows: [RegisterRow] = []
         var balance = Money.zero
         let places = Dictionary(uniqueKeysWithValues: categoryTree().map { ($0.id, $0) })
-        for transaction in activeTransactions() {
+        for transaction in activeTransactions(for: only) {
             var seen: [RecordID<Account>] = []
             for line in transaction.lines {
                 if let account = line.account, !seen.contains(account) { seen.append(account) }

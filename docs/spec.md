@@ -151,8 +151,8 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 
 ### Entering transactions
 
-- You type straight into a row of the register. Tab moves between fields, and Tab from the last one saves the row and starts the next. A new row starts with today's date, then with the last date used. Return saves, Escape cancels, and Command-Z undoes adding, editing and deleting until you quit.
-- Amounts have Outflow and Inflow columns. A display setting switches to one column with plus and minus.
+- You type straight into a row of the register. Tab moves between fields, and Tab from the last one saves the row and starts the next. A new row starts with today's date. The row that opens after you save one starts with the date of the one you saved. Return saves, Escape cancels, and Command-Z undoes adding, editing and deleting until you quit.
+- Amounts have Outflow and Inflow columns. A display setting switches to one column with plus and minus. The money columns start wide enough for the largest amount in the register, and the text columns share what is left.
 - Dates are shown in the format typed in Settings, such as `mm/dd/yy` or `dd mmm yyyy`. Typed dates are read in the same order, so the day comes first if the format puts it first. Saved data and file names always use `yyyy-mm-dd`.
 - The category field suggests existing categories as you type, with "+ New Category" last. That opens a panel on the right to set where the category is nested and its color, then returns you to the row.
 - Settings has three tabs: Display, Categories and Saves. Saves holds exports and backups.

@@ -53,6 +53,34 @@ final class RegisterEditorTests: XCTestCase {
         var entries: [LedgerTransaction] { ledger.activeTransactions() }
     }
 
+    func testANewRowStartsTodayUnlessItFollowsASavedOne() throws {
+        let desk = try Desk()
+        func fill(_ date: String) {
+            for text in [date, "Fake Grocer", "foo", "", "12.5"] { desk.tab(text) }
+        }
+        desk.editor.beginNew()
+        fill("2001-02-02")
+        desk.tab()
+        XCTAssertEqual(desk.editor.text(at: .date), "2001-02-02", "Follows the one just saved")
+        desk.editor.cancel()
+        desk.editor.beginNew()
+        XCTAssertEqual(desk.editor.text(at: .date), "2001-03-15", "Started fresh")
+
+        // Asking for a new row while one is typed saves it, so the next one follows it.
+        fill("2001-02-03")
+        desk.step { desk.editor.beginNew() }
+        XCTAssertEqual(desk.entries.count, 2)
+        XCTAssertEqual(desk.editor.text(at: .date), "2001-02-03")
+        // An untouched row has nothing to save, so this starts fresh.
+        desk.editor.beginNew()
+        XCTAssertEqual(desk.editor.text(at: .date), "2001-03-15")
+
+        // A date with only a day typed also counts from today.
+        fill("4")
+        desk.tab()
+        XCTAssertEqual(desk.entries.last?.date.text, "2001-03-04")
+    }
+
     func testTabbingThroughARowSavesItAndOpensTheNext() throws {
         let desk = try Desk()
         desk.editor.beginNew()
@@ -494,7 +522,7 @@ final class RegisterEditorTests: XCTestCase {
         let desk: () -> Ledger
         var body: some View {
             RegisterScreen(editor: editor, title: "Fake Checking", balance: .zero, rows: desk().register(for: editor.account),
-                           ledger: desk(), search: .constant(""))
+                           longest: LongestAmounts(desk().register(for: editor.account)), ledger: desk(), search: .constant(""))
         }
     }
     private final class KeyWindow: NSWindow {
@@ -613,7 +641,8 @@ final class RegisterEditorTests: XCTestCase {
         let edges = handles(root).map { $0.convert($0.bounds, to: root).midX }.sorted()
         let gaps = zip(edges, edges.dropFirst()).map { $1 - $0 }
         XCTAssertEqual(edges.count, 6, "The date's edge is out of sight")
-        XCTAssertEqual(gaps.last ?? 0, 138, accuracy: 1)
+        let balance = try XCTUnwrap(LongestAmounts(rows).widths(Theme())[.balance])
+        XCTAssertEqual(gaps.last ?? 0, max(126, balance) + RegisterColumnWidths.gap, accuracy: 1)
         XCTAssertGreaterThan(edges[0], 700)
         window.contentView = nil
     }

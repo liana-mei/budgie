@@ -6,7 +6,7 @@ import SwiftUI
 struct FakeLedgerView: View {
     @Environment(\.theme) private var theme
     @Environment(\.undoManager) private var undoManager
-    @ObservedObject var model: FakeLedgerModel
+    @ObservedObject var model: LedgerModel
 
     var body: some View {
         Group {
@@ -58,7 +58,7 @@ struct FakeLedgerView: View {
                         .onAppear { model.editor.undoManager = undoManager }
                 } else {
                     RegisterScreen(editor: model.editor, title: model.account?.name ?? "All Transactions", balance: model.account?.balance,
-                                   rows: model.rows, ledger: model.ledger, search: $model.search)
+                                   rows: model.rows, longest: model.longestAmounts, ledger: model.ledger, search: $model.search)
                         .toolbar {
                             if case .account(let id) = model.screen {
                                 if model.canUpdateBalance(id) {
@@ -98,7 +98,7 @@ struct FakeLedgerView: View {
 
 /// Asks for a passphrase. It is used once and never saved.
 private struct PassphraseSheet: View {
-    @ObservedObject var model: FakeLedgerModel
+    @ObservedObject var model: LedgerModel
     let isExport: Bool
 
     private var canContinue: Bool {
