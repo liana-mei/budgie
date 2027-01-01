@@ -272,6 +272,7 @@ How importing a CSV file works:
 - **Duplicates** are found by account, date, payee, amount and whether it is pending. The second of two identical rows in a file counts as number 2, so both survive, and both are recognised in the next file. A transaction you edited or deleted isn't imported again.
 - **Pending transactions** work like scheduled ones. They show as upcoming, at the top of the register, and count toward no balance. The final version takes a pending one's place by itself only if the account and amount are the same, the payee is the same or one name is the start of the other, and it is dated up to a week later. Between look-alikes, the closest names are paired first, then ones on the same day, then the oldest with the oldest. Your own changes to it stay. Anything less certain waits for your approval.
 - A whole import is one step to undo, until you quit. After that it can be imported again.
+- After an import the account opens, and the new rows slide in and stay marked for a moment. With the Mac's Reduce Motion setting on, they are only marked.
 - An optional Imported column in the register shows when each transaction was imported. It is hidden until you turn it on in Display.
 
 ### Categorization order

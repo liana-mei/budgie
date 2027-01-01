@@ -65,6 +65,10 @@ public struct BankImport: Sendable, Redacted {
     /// Pending transactions, before and after they are settled.
     private(set) var settled: [(before: LedgerTransaction, after: LedgerTransaction)] = []
 
+    /// The transactions it adds, and the pending ones it settles.
+    public var addedIDs: Set<RecordID<LedgerTransaction>> { Set(added.map(\.id)) }
+    public var settledIDs: Set<RecordID<LedgerTransaction>> { Set(settled.map(\.after.id)) }
+
     /// Nothing would change that anyone can see.
     public var isEmpty: Bool { added.isEmpty && settled.isEmpty }
     public func count(_ outcome: Outcome) -> Int { entries.count { $0.outcome == outcome } }

@@ -77,6 +77,26 @@ final class LedgerModelImportTests: XCTestCase {
         XCTAssertNotNil(model.importForm, "There is nothing to import")
     }
 
+    func testNewRowsSlideInAndAreMarkedForAMoment() async throws {
+        let model = open(), card = try account("Fake Card", model)
+        model.go(to: .account(card))
+        try choose(2, model)
+        save(model)
+        XCTAssertEqual(model.arrival?.added.count, 6)
+        for _ in 0..<100 where model.arrival?.isWaiting == true { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(model.arrival?.isWaiting, false)
+
+        model.search = "Fake Hotel"
+        try choose(3, model)
+        save(model)
+        XCTAssertEqual(model.search, "", "A search could hide what is new")
+        let arrival = try XCTUnwrap(model.arrival)
+        XCTAssertEqual(Set(model.rows.filter(arrival.marks).map(\.payee)), ["Fake Transit", "Fake Hotel Springfield"])
+        XCTAssertFalse(model.rows.contains { $0.payee == "Fake Hotel Springfield" && arrival.hides($0) }, "It was already in the list")
+        model.go(to: .allTransactions)
+        XCTAssertNil(model.arrival)
+    }
+
     func testUndoAndRedo() throws {
         let model = open()
         model.go(to: .account(try account("Fake Card", model)))

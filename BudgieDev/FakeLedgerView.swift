@@ -71,7 +71,8 @@ struct FakeLedgerView: View {
                         .onAppear { model.editor.undoManager = undoManager }
                 } else {
                     RegisterScreen(editor: model.editor, title: model.account?.name ?? "All Transactions", balance: model.account?.balance,
-                                   rows: model.rows, longest: model.longestAmounts, ledger: model.ledger, search: $model.search)
+                                   rows: model.rows, longest: model.longestAmounts, ledger: model.ledger, arrival: model.arrival,
+                                   search: $model.search)
                         .toolbar {
                             if case .account(let id) = model.screen {
                                 if model.canUpdateBalance(id) {

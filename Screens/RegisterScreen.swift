@@ -17,6 +17,18 @@ enum AmountColumns: String, CaseIterable, Identifiable {
     }
 }
 
+/// Transactions that were just imported.
+struct Arrival: Equatable {
+    let added: Set<RecordID<LedgerTransaction>>
+    /// These were already in the list as pending.
+    let settled: Set<RecordID<LedgerTransaction>>
+    /// The added ones are still hidden, about to slide in.
+    var isWaiting: Bool
+
+    func hides(_ row: RegisterRow) -> Bool { isWaiting && added.contains(row.id.transaction) }
+    func marks(_ row: RegisterRow) -> Bool { added.contains(row.id.transaction) || settled.contains(row.id.transaction) }
+}
+
 /// One account's transactions, or everyone's. You type straight into its rows.
 struct RegisterScreen: View {
     @Environment(\.theme) private var theme
@@ -36,6 +48,7 @@ struct RegisterScreen: View {
     /// From every row, not just the ones found by a search, so searching doesn't move the columns.
     let longest: LongestAmounts
     let ledger: Ledger
+    var arrival: Arrival?
     @Binding var search: String
 
     private static let newRow = "new"
@@ -109,6 +122,10 @@ struct RegisterScreen: View {
             // The list also runs under the sidebar, and its offset counts from there. Without the inset, the headings
             // would sit a sidebar's width away from their columns.
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { scrolled.x = $1 }
+            .onChange(of: arrival) { old, new in
+                // The newest one, if it is out of sight.
+                if old?.isWaiting != false, let new, !new.isWaiting, let first = rows.first(where: new.marks) { scroll.scrollTo(first.id) }
+            }
             .onChange(of: editor.target) { if editor.target == .new { scroll.scrollTo(Self.newRow, anchor: .topLeading) } }
             .onChange(of: editor.selected) { if editor.target == nil, let id = editor.selected { scroll.scrollTo(id) } }
         }
@@ -145,7 +162,9 @@ struct RegisterScreen: View {
     }
 
     private func finished(_ row: RegisterRow, _ widths: RegisterColumnWidths) -> some View {
-        HStack(spacing: RegisterColumnWidths.gap) {
+        let isHidden = arrival?.hides(row) ?? false
+        let isMarked = row.id == editor.selected || arrival?.marks(row) == true
+        return HStack(spacing: RegisterColumnWidths.gap) {
             cell(dates.text(row.date), widths[.date])
             if balance == nil { cell(row.account, widths[.account]) }
             payee(row, widths[.payee])
@@ -165,8 +184,14 @@ struct RegisterScreen: View {
         }
         .padding(.horizontal, RegisterColumnWidths.margin)
         .frame(height: 26)
-        .background(row.id == editor.selected ? theme.selection : theme.page)
+        .background(isMarked ? theme.selection : theme.page)
         .overlay(alignment: .bottom) { Divider() }
+        // Everything in the row moves as one, and so does the row.
+        .geometryGroup()
+        .frame(height: isHidden ? 0 : 26, alignment: .bottom)
+        .clipped()
+        .opacity(isHidden ? 0 : 1)
+        .geometryGroup()
         .contentShape(.rect)
         .onTapGesture(count: 2) { editor.beginEditing(row.id) }
         .simultaneousGesture(TapGesture().onEnded { editor.select(row.id) })

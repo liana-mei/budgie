@@ -51,9 +51,13 @@ final class LedgerModel: ObservableObject {
     /// Set when the saved ledger can't be opened. Only restoring a backup is possible then.
     @Published private(set) var openingProblem: StorageError?
 
+    /// What was just imported, while it is being pointed out.
+    @Published private(set) var arrival: Arrival?
+
     @Published private(set) var screen = Screen.allTransactions {
         didSet {
             guard screen != oldValue else { return }
+            endArrival()
             search = ""
             editor.select(nil)
             loadRegister()
@@ -113,6 +117,7 @@ final class LedgerModel: ObservableObject {
     /// The same rows, ready to search. Made when a search starts.
     private var prepared: RegisterSearch?
     private var searching: Task<Void, Never>?
+    private var arriving: Task<Void, Never>?
 
     /// `ledgerName` starts the suggested name of an export. `importMessage` shows above the list of files to import. `first` fills a ledger that has nothing in it yet.
     init(folder: URL, appID: String, ledgerName: String, keeper: any KeyKeeper = SecurityChip(), importMessage: String = "",
@@ -230,6 +235,28 @@ final class LedgerModel: ObservableObject {
         importForm = nil
         editor.canUndo(LedgerStep(name: "Import") { try $0.undo(new) } redo: { try $0.add(new, key: key) })
         go(to: .account(new.account))
+        // A search could hide them.
+        search = ""
+        show(Arrival(added: new.addedIDs, settled: new.settledIDs, isWaiting: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
+    }
+
+    /// Once the import window has closed, the new rows slide in. They stay marked for a moment, then fade to normal.
+    private func show(_ new: Arrival) {
+        arriving?.cancel()
+        arrival = new
+        arriving = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            withAnimation(.smooth(duration: 0.5)) { self?.arrival?.isWaiting = false }
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.8)) { self?.arrival = nil }
+        }
+    }
+
+    private func endArrival() {
+        arriving?.cancel()
+        arrival = nil
     }
 
     // MARK: Recovery code
