@@ -192,7 +192,7 @@ struct RegisterScreen: View {
             }
             if widths.shows(.source) {
                 Button { editor.showSource(of: row.id) } label: {
-                    Text(row.isImported ? "Imported" : "Typed").font(theme.ledger).foregroundStyle(theme.accent).lineLimit(1).contentShape(.rect)
+                    Text(row.isImported ? "Imported" : "Manual").font(theme.ledger).foregroundStyle(theme.accent).lineLimit(1).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .frame(width: widths[.source], alignment: .leading)

@@ -276,7 +276,7 @@ How importing a CSV file works:
 - A whole import is one step to undo, until you quit. After that it can be imported again.
 - After an import the account opens, and the new rows slide in and stay marked for a moment. With the Mac's Reduce Motion setting on, they are only marked.
 - Payees are cleaned as they are imported: card reader and bank prefixes, store numbers and dates are removed, and text all in one case is capitalized. If you renamed earlier transactions with the same cleaned text, the name on the one with the latest date is used instead. Text that only names a kind of payment, such as a check or ATM withdrawal, never passes a name on, and checks keep their number. "Clean Up Imported Payees" in the File menu does the same for earlier imports you haven't renamed, as one step to undo.
-- A Source column says whether a transaction was imported or typed. Clicking it opens a panel on the right with the file name, when it was imported, and every column of the bank's row as it was written. If a pending transaction has settled, both rows are shown. While the panel is open it follows the selected row.
+- A Source column says Imported, or Manual for a transaction you typed. Clicking it opens a panel on the right with the file name, when it was imported, and every column of the bank's row as it was written. If a pending transaction has settled, both rows are shown. While the panel is open it follows the selected row.
 
 ### Categorization order
 

@@ -13,7 +13,7 @@ struct SourcePanel: View {
         PanelFrame(title: "Source", problem: nil, close: close) {
             if source.records.isEmpty {
                 value("Payee", source.payee)
-                value("Typed", source.enteredAt.map(moment) ?? "Date not recorded")
+                value("Entered manually", source.enteredAt.map(moment) ?? "Date not recorded")
             }
             ForEach(source.records) { record in
                 if record.id != source.records.first?.id { Divider() }
