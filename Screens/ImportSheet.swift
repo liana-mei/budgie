@@ -13,13 +13,16 @@ struct ImportSheet: View {
     var body: some View {
         HStack(spacing: 0) {
             Form { options }
-                .formStyle(.grouped)
-                .frame(width: 370)
+                .themedForm()
+                .frame(width: theme.scaled(370))
             Divider()
             VStack(spacing: 0) { preview }
         }
         .font(theme.body)
-        .frame(width: 1080, height: 500)
+        .foregroundStyle(theme.text)
+        .background(theme.page)
+        // Large text takes room from the payees instead of pushing the buttons off a small screen.
+        .frame(width: min(theme.scaled(1080), 1240), height: min(theme.scaled(500), 620))
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { TextButton("Cancel", action: cancel) }
             ToolbarItem(placement: .confirmationAction) { TextButton("Import", action: save).disabled(form.plan?.isEmpty ?? true) }
@@ -93,7 +96,7 @@ struct ImportSheet: View {
                         line(entry.date.map(dates.text) ?? "", entry.text, amount.map { $0 < .zero ? $0.size : "" } ?? "",
                              amount.map { $0 < .zero ? "" : $0.size } ?? "", entry.outcome.title,
                              original: entry.original, isQuiet: entry.outcome == .alreadyImported || entry.outcome == .unreadable)
-                            .frame(height: 24)
+                            .frame(height: theme.scaled(24))
                         Divider()
                     }
                 }
@@ -106,11 +109,11 @@ struct ImportSheet: View {
 
     private func line(_ date: String, _ text: String, _ out: String, _ into: String, _ outcome: String, original: String, isQuiet: Bool) -> some View {
         HStack(spacing: 12) {
-            Text(date).frame(width: Self.dateWidth, alignment: .leading)
+            Text(date).frame(width: theme.scaled(Self.dateWidth), alignment: .leading)
             Text(text).help(original).frame(maxWidth: .infinity, alignment: .leading)
-            Text(out).frame(width: Self.amountWidth, alignment: .trailing)
-            Text(into).frame(width: Self.amountWidth, alignment: .trailing)
-            Text(outcome).frame(width: Self.outcomeWidth, alignment: .leading)
+            Text(out).frame(width: theme.scaled(Self.amountWidth), alignment: .trailing)
+            Text(into).frame(width: theme.scaled(Self.amountWidth), alignment: .trailing)
+            Text(outcome).frame(width: theme.scaled(Self.outcomeWidth), alignment: .leading)
         }
         .font(theme.ledger)
         .foregroundStyle(isQuiet ? theme.quiet : theme.text)

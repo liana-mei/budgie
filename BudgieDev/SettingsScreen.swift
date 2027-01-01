@@ -46,30 +46,57 @@ struct SettingsScreen: View {
 
 private struct DisplaySettings: View {
     @Environment(\.theme) private var theme
+    @AppStorage(ThemeMode.settingName) private var mode = ThemeMode.match
+    @AppStorage(TextSize.settingName) private var size = TextSize.standard
     @AppStorage(AmountColumns.settingName) private var columns = AmountColumns.outAndIn
     @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     @AppStorage(DateStyle.settingName) private var dates = DateStyle()
     @AppStorage(CategoryPalette.settingName) private var palette = CategoryPalette()
     @AppStorage(ClockTime.settingName) private var uses24Hours = ClockTime.macUses24Hours
+    @StateObject private var editor = ThemeEditor()
     @StateObject private var typing = DateStyleTyping()
     @StateObject private var typingColors = CategoryPaletteTyping()
 
     var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            form.frame(minWidth: 340, maxWidth: theme.scaled(410))
+            ThemePreview(editor: editor)
+                .frame(minWidth: 260, maxWidth: .infinity, maxHeight: theme.scaled(560))
+                .padding([.vertical, .trailing], 20)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var form: some View {
         Form {
             Section {
-                LabeledContent("Amounts") {
-                    ThemedPicker(name: "Amounts", groups: [.init(options: AmountColumns.allCases.map { ($0.name, $0) })], selection: $columns)
+                ThemeControls(editor: editor)
+            }
+            Section {
+                LabeledContent("Mode") {
+                    ThemedPicker(name: "Mode", groups: [.init(options: ThemeMode.allCases.map { ($0.name, $0) })], selection: $mode)
+                }
+                LabeledContent("Text size") {
+                    ThemedPicker(name: "Text size", groups: [.init(options: TextSize.allCases.map { ($0.name, $0) })], selection: $size)
                 }
                 LabeledContent("Categories") {
                     ThemedPicker(name: "Categories", groups: [.init(options: CategoryLook.allCases.map { ($0.name, $0) })], selection: $look)
                 }
                 CategoryPaletteRow(typing: typingColors, palette: $palette)
+            } header: {
+                Text("Look")
+            }
+            Section {
+                LabeledContent("Amounts") {
+                    ThemedPicker(name: "Amounts", groups: [.init(options: AmountColumns.allCases.map { ($0.name, $0) })], selection: $columns)
+                }
                 DateStyleRow(typing: typing, dates: $dates, today: .today())
                 Toggle("24-hour time", isOn: $uses24Hours).toggleStyle(.switch)
+            } header: {
+                Text("Format")
             }
         }
-        .formStyle(.grouped)
-        .font(theme.body)
+        .themedForm()
     }
 }
 
@@ -130,8 +157,7 @@ private struct SavesSettings: View {
                 Text("Every change is saved as you make it. A backup is made each day and kept on this Mac, so it won't help if you lose the Mac.")
             }
         }
-        .formStyle(.grouped)
-        .font(theme.body)
+        .themedForm()
     }
 
     private func saveFakeBankFiles() {

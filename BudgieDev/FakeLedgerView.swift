@@ -61,7 +61,7 @@ struct FakeLedgerView: View {
     }
 
     private var ledger: some View {
-        NavigationSplitView {
+        SidebarLayout {
             Sidebar(groups: model.groups, netWorth: model.netWorth, screen: Binding { model.screen } set: { model.go(to: $0) },
                     addAccount: model.addAccount, editAccount: model.editAccount)
         } detail: {
@@ -113,6 +113,7 @@ struct FakeLedgerView: View {
 
 /// Asks for a passphrase or recovery code. It is used once and never saved.
 private struct PassphraseSheet: View {
+    @Environment(\.theme) private var theme
     @ObservedObject var model: LedgerModel
     let use: LedgerModel.PassphraseUse
 
@@ -150,8 +151,8 @@ private struct PassphraseSheet: View {
                 }
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 420)
+        .themedForm()
+        .frame(width: theme.scaled(420))
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { TextButton("Cancel") { model.stopAsking() } }
             ToolbarItem(placement: .confirmationAction) {

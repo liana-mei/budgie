@@ -16,6 +16,8 @@ Update this file in the same pull request as the work. The spec says what each s
 - [ ] Phase 1.5b: review queue, matching typed transactions and transfers
 - [ ] Phase 1.5c: category suggestions
 - [ ] Phase 1.6: reconciliation, scheduled transactions
+- [x] Phase 1.7a: ready-made themes, light and dark, text size (built before 1.5b)
+- [x] Phase 1.7b: editing colors and fonts, your own themes, theme files
 
 ## Notes for the next session
 
@@ -27,7 +29,7 @@ Update this file in the same pull request as the work. The spec says what each s
 - The table of lines for searching isn't built yet. Add it when a screen needs it.
 - Only Budgie Dev may open and save files you pick. Give Budgie the same permission when it gets export and restore.
 - Azeret Mono isn't bundled with the app, because the scan refuses font files. The iPhone app will need it bundled.
-- The register is built from its own rows, not a standard Mac table, so typing and tabbing stay under its control. Column widths are kept separately for each kind of register. Columns can be wider than the window, and then the register scrolls sideways. The list also runs under the sidebar, so test register layout beside one.
+- The register is built from its own rows, not a standard Mac table, so typing and tabbing stay under its control. Column widths are kept separately for each kind of register. Columns can be wider than the window, and then the register scrolls sideways. Test register layout beside a sidebar.
 - Dates are shown and typed in the format chosen in Settings. Saved data and file names always use `yyyy-mm-dd`.
 - `tools/check.sh` builds Budgie Dev and runs every test and check. Use it instead of writing another script.
 - Categories are dragged with the app's own pointer tracking, not the Mac's drag and drop, so nothing from another app can land there. Points are measured from the visible part of the list, so scrolling while dragging keeps hold of the same one. It relies on every row having the same height.
@@ -37,6 +39,12 @@ Update this file in the same pull request as the work. The spec says what each s
 - A tracking account's balance can't be updated for a date before its last recorded balance. Step 1.6 can allow it once stored balances are handled.
 - Undoing a rename can leave two accounts with the same name, if the old name was given to a new account in between. Balances stay right.
 - A row being typed is lost if the app quits before it is saved.
+- Themes are in `Screens/Themes.swift`. `madeReadable()` strengthens any color that is too faint, so the colors on screen can differ slightly from the ones written there. Sizes that hold text go through `theme.scaled`.
+- Your own themes are in `Screens/OwnThemes.swift`, and `ThemeEditor` is the only thing that saves them. The list of fonts is only put together when its dropdown is opened.
+- Hover notes are small windows the app places itself. The Mac's popover opened far from the icon.
+- After 1.7 comes Phase 2, the budget, ahead of 1.5b. Its choices are in the spec under "Past and future months".
+- The sidebar is laid out by `SidebarLayout`, not the Mac's split view, which floats it in a panel with a gap around it. The register no longer runs under it in the app, but one of its tests still covers that.
+- The sidebar's list has its own highlight turned off, so the theme's shows instead.
 - The Screens folder is shared code, but only Budgie Dev uses it so far. Its `LedgerModel` does the saving, searching, restoring and exporting. The main window and Settings screen are still in BudgieDev. Budgie doesn't link Core or Storage yet. It will once it has something to show.
 - To try importing, save the made-up bank files from the Saves tab in Budgie Dev's Settings, then import them in order.
 - Whether a transaction is pending, and when it was imported, comes from its bank rows. Neither is stored with the transaction itself.

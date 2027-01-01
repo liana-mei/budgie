@@ -3,8 +3,6 @@ import SwiftUI
 
 /// The right-hand panel for a new category, in the register and in Settings.
 struct NewCategoryPanel: View {
-    static let width: CGFloat = 310
-
     @Binding var form: CategoryForm
     let ledger: Ledger
     let ledgerUndo: UndoManager?
@@ -102,7 +100,7 @@ struct PanelFrame<Content: View>: View {
             .foregroundStyle(theme.text)
             .padding()
         }
-        .frame(width: NewCategoryPanel.width)
+        .frame(width: theme.panelWidth)
         .background(theme.page)
     }
 }
@@ -170,7 +168,7 @@ private struct NameBox: View {
                 return true
             }
             .padding(.horizontal, 4)
-            .frame(height: 24)
+            .frame(height: theme.scaled(24))
             .border(theme.line)
         }
     }
@@ -235,9 +233,7 @@ private struct ColorPicks: View {
     }
 
     private func swatch(_ choice: CategoryColor) -> some View {
-        circle(choice.hex == nil ? choice.rawValue.capitalized : choice.rawValue, isChosen: color == choice) { color = choice } content: {
-            Circle().fill(theme.category(choice)).overlay { if choice.hex != nil { Circle().strokeBorder(theme.line) } }
-        }
+        circle(choice.name, isChosen: color == choice) { color = choice } content: { ColorCircle(color: choice) }
     }
 
     private func circle(_ name: String, isChosen: Bool, choose: @escaping () -> Void, @ViewBuilder content: () -> some View) -> some View {

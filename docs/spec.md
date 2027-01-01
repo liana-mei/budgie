@@ -154,8 +154,9 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 
 - You type straight into a row of the register. Tab moves between fields, and Tab from the last one saves the row and starts the next. A new row starts with today's date. The row that opens after you save one starts with the date of the one you saved. Return saves, Escape cancels, and Command-Z undoes adding, editing and deleting until you quit.
 - Double-clicking a row opens it at the payee, or at the category if that is what you double-clicked. An uncategorized row opens with an empty category box. Left empty, it stays uncategorized.
-- Right-clicking the headings, or the button at their right end, chooses which columns show. One account's register and All Transactions each remember their own. The date and amounts always stay, and Source is hidden at first. While a row is edited, boxes for hidden columns appear under it.
+- Right-clicking the headings, or the button at their right end, chooses which columns show. One account's register and All Transactions each remember their own. The date and amounts always stay, and Source is hidden at first. While a row is edited, boxes for hidden columns appear under it, except an empty memo.
 - Amounts have Outflow and Inflow columns. A display setting switches to one column with plus and minus. The money columns start wide enough for the largest amount in the register, and the text columns share what is left.
+- A transfer shows as ⇄ and the other account's name. Typing "transfer" still finds them.
 - Dates are shown in the format typed in Settings, such as `mm/dd/yy` or `dd mmm yyyy`. Typed dates are read in the same order, so the day comes first if the format puts it first. Saved data and file names always use `yyyy-mm-dd`.
 - The category field suggests existing categories as you type, with "+ New Category" last. That opens a panel on the right to set where the category is nested and its color, then returns you to the row.
 - Settings has three tabs: Display, Categories and Saves. Saves holds exports and backups.
@@ -163,7 +164,7 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 - Category names show as colored badges. Display settings can switch them to colored dots beside the name. The row being edited shows them the same way.
 - Display settings can replace the 12 standard category colors with your own list of hex codes, of any length. Categories keep the color they have until it is changed.
 - Opening a category shows how many transactions use it, and the earliest and most recent dates. Ones inside it aren't counted.
-- The Categories tab in Settings renames, reorders, colors and nests categories. Archiving one takes everything inside it along. Income and spending categories can't go inside each other, and two categories can share a name only in different places. A nested category uses the color of the one it is inside unless it has its own or is set to no color. Nesting has no fixed limit. Phase 2 decides which levels can hold budget money.
+- The Categories tab in Settings renames, reorders, colors and nests categories. Archiving one takes everything inside it along. Income and spending categories can't go inside each other, and two categories can share a name only in different places. A nested category uses the color of the one it is inside unless it has its own or is set to no color. Nesting has no fixed limit.
 
 ### Reconciliation
 
@@ -249,7 +250,10 @@ Here that is 2,000 + 140 − 50 + 50 + 50 = 2,190. These formulas also held acro
 
 - **Future months** can be assigned now. Expected income isn't counted until it arrives.
 - **Past months** can be edited. Changes carry forward, and the app previews what would move before you confirm.
-- **Start month:** the budget begins in a month you choose. Earlier transactions are categorized like any others, by rules, history, the local model and bulk edits, and they feed the spending, income and net worth charts. They have no assigned amounts or overspending.
+- **Start month:** the budget begins in the month its ledger is created. The cash in budget accounts at that point becomes Ready to Assign. Earlier transactions are categorized like any others, by rules, history, the local model and bulk edits, and they feed the spending, income and net worth charts. They have no assigned amounts or overspending.
+- **Reset Budget,** a button in Settings, starts the budget again from the current month. It clears every assigned amount and all overspending, and the cash you have becomes Ready to Assign. Transactions and their categories stay as they are.
+- **Every category can hold money,** whatever it is nested in. One with others inside it also shows the total for all of them.
+- **Uncategorized spending** has its own row, which shows as overspent until it is given a category.
 
 ### Scheduled transactions
 
@@ -367,11 +371,19 @@ With balances only, net worth is accurate only on dates you entered a balance. T
 
 ### Theming
 
-All styling comes from one theme file: base font size, navigation, header and ledger fonts, and core colors for light and dark. Screens can't set their own fonts or colors, and a build check enforces that.
+All styling comes from one theme: base font size, navigation, header and ledger fonts, and core colors for light and dark. Screens can't set their own fonts or colors, and a build check enforces that.
 
 - The starting font is Azeret Mono everywhere. It's a free font you install on the Mac. If it's missing, macOS's own monospaced font stands in. Colors are greys, with blue for money in and orange for money out.
+- There are eight ready-made themes, each with light and dark colors: Grey (the starting one), High Contrast, and six based on popular editor themes: Catppuccin, Solarized, Gruvbox, Nord, Rosé Pine and Tokyo Night. Their colors are adjusted where needed, so text always has a contrast of at least 4.5.
+- The Display tab in Settings chooses the theme, the text size, and light, dark or whatever the Mac uses. Rows, boxes and panels grow with the text. These choices are kept in the app's settings, not in the ledger.
+- The sidebar and the strip behind the window's buttons are themed too. The sidebar reaches the window's edges, and can be resized or hidden.
+- Category colors aren't part of a theme. The standard ones shift slightly to stand out in each theme, and your own hex colors stay exactly as you set them.
 - The ledger font must have equal-width digits so columns line up.
-- You edit the theme in Settings with a live preview, and can import or export it.
+- The Display tab lists the theme in use, then each of its colors as a light and a dark dot, then the fonts for the sidebar, the headings and controls, and the ledger. Clicking a dot picks a new color or takes a hex code. The whole app shows each change at once.
+- Beside that list, a preview that stays in view shows a made-up register, with a switch above it for the light or dark colors. Opening a color shows its side.
+- Ready-made themes never change. Changing a color or font in one makes your own copy, which can be renamed, duplicated and deleted.
+- Your own colors are used exactly as they are. A warning marks text colors that are hard to read.
+- A theme can be saved as a file and opened again. The file holds its name, colors, fonts and the text size. Opening one always adds a new theme.
 - Theme files hold no financial data, so they can live in git.
 
 ### Code structure
@@ -393,7 +405,7 @@ Each phase ends with something you can use and a check it must pass. Real data w
 | 1. Ledger | Accounts, splits, transfers, CSV import, payee cleanup, reconciliation, scheduled items, backups | Importing overlapping files adds no duplicates; a backup restores exactly; then one real statement reconciles to the cent |
 | 2. Budget | Monthly assignments, cards, tracking accounts, past and future months | The worked month above matches; the balance check holds on random data |
 | 3. Categorization | Rules, history, local model, bulk and retroactive changes | A bulk change can be fully undone; the build rejects cloud models |
-| 4. Charts and theme editor | The three charts, theme settings | Chart totals equal ledger totals |
+| 4. Charts | The three charts | Chart totals equal ledger totals |
 | 5. Plaid | Bank feeds next to CSV | A bank switched from CSV to Plaid creates no duplicates |
 | 6. iCloud and iPhone | Sync, then the iPhone app | Two devices edited offline, including the same split, end up identical and balanced |
 
@@ -418,6 +430,9 @@ Build in small steps, each its own pull request with tests:
    - 5b: the review queue, and matching with typed transactions and the other half of transfers.
    - 5c: category suggestions.
 6. Reconciliation, then scheduled transactions.
+7. Theming, moved up from Phase 4 and built before 5b, in two parts:
+   - 7a: ready-made themes, light and dark, and text size.
+   - 7b: editing colors and fonts, your own themes, and theme files.
 
 ### Left out
 

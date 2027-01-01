@@ -135,6 +135,26 @@ final class CategoryEditorTests: XCTestCase {
         }
     }
 
+    func testDraggingFindsTheRowAtEveryTextSize() throws {
+        let desk = try Desk()
+        for size in TextSize.allCases {
+            let theme = ThemeChoice.grey.theme(size), rows = CategoryRows(desk.ledger.categoryTree(), scale: theme.scale)
+            XCTAssertEqual(rows.rowHeight, theme.scaled(28), "As tall as it is drawn")
+            var top = 0.0
+            for group in rows.groups {
+                top += rows.headingHeight
+                for place in group.places {
+                    for part in [0.1, 0.5, 0.9] {
+                        let found = rows.inUse(at: top + rows.rowHeight * part)
+                        XCTAssertEqual(found?.id, place.id)
+                        XCTAssertEqual(found?.height ?? 0, rows.rowHeight * part, accuracy: 0.001)
+                    }
+                    top += rows.rowHeight
+                }
+            }
+        }
+    }
+
     func testDraggingByPointer() throws {
         let desk = try Desk(), editor = desk.editor
         // Spending: Food, Groceries, Fun, Home. Income: Pay. Then an archived one.
