@@ -185,7 +185,7 @@ The ledger and every backup are compressed, then encrypted with AES-256. The dat
 
 ### Backup and export
 
-Backups exist from the first release, because iCloud sync arrives late and is not a backup. The app makes an automatic daily backup inside its own protected storage, encrypted like the ledger, plus a passphrase-encrypted export you can restore from. A plain CSV export is available with a warning. The last 30 daily backups are kept, and the last 5 made just before a restore. A copy from before each database upgrade is always kept. So is a daily backup dated after today, which means the clock was wrong. It is renamed, so the real day still gets its own. Backup, export and restore are in Settings, which opens in the main window from a link at the bottom of the sidebar. The list of backups shows when each was made. An export's suggested name is the ledger's name, date and time, such as `Fake Ledger-2001-01-31-165230.budgie`. The daily backup protects against mistakes, not a lost Mac, so the app reminds you to save an encrypted export elsewhere.
+Backups exist from the first release, because iCloud sync arrives late and is not a backup. The app makes an automatic daily backup inside its own protected storage, encrypted like the ledger, plus a passphrase-encrypted export you can restore from. A plain CSV export, with a warning, comes later. The last 30 daily backups are kept, and the last 5 made just before a restore. A copy from before each database upgrade is always kept. So is a daily backup dated after today, which means the clock was wrong. It is renamed, so the real day still gets its own. Backup, export and restore are in Settings, which opens in the main window from a link at the bottom of the sidebar. The list of backups shows when each was made. An export's suggested name is the ledger's name, date and time, such as `Fake Ledger-2001-01-31-165230.budgie`. The daily backup protects against mistakes, not a lost Mac, so the app reminds you to save an encrypted export elsewhere.
 
 ## Budgeting
 
@@ -398,7 +398,7 @@ Build in small steps, each its own pull request with tests:
    - 4a: the theme, account list and register.
    - 4b: adding and editing accounts and transactions.
    - 4c: categories: nesting, order, colors, their Settings page and the right-hand panel.
-   - 4d: plain CSV export with its warning, a reminder to keep an encrypted export elsewhere, and a way to start over when there is nothing to restore.
+   - 4d: encrypted ledger and backups with a recovery code, a reminder to keep an encrypted export elsewhere, and a way to start over when there is nothing to restore.
 5. CSV import: column mapping, duplicate removal, matching, payee cleanup and the review queue.
 6. Reconciliation, then scheduled transactions.
 

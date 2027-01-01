@@ -11,7 +11,7 @@ Update this file in the same pull request as the work. The spec says what each s
 - [x] Phase 1.4b: adding and editing accounts and transactions
 - [x] Phase 1.4c: categories: nesting, order, colors, Settings page
 - [x] Phase 1.4d, first part: encrypted ledger and backups, recovery code
-- [ ] Phase 1.4d, second part: CSV export, export reminder, starting over
+- [ ] Phase 1.4d, second part: export reminder, starting over
 - [ ] Phase 1.5: CSV import
 - [ ] Phase 1.6: reconciliation, scheduled transactions
 
@@ -27,7 +27,8 @@ Update this file in the same pull request as the work. The spec says what each s
 - Starting over should use the same way of setting old files aside as recovering from an export does when the key is lost.
 - The table of lines for searching isn't built yet. Add it when a screen needs it.
 - Only Budgie Dev may open and save files you pick. Give Budgie the same permission when it gets export and restore.
-- For step 1.4d: the plain CSV export with its warning, and the reminder to keep an encrypted export elsewhere.
+- For step 1.4d: the reminder to keep an encrypted export elsewhere.
+- Plain CSV export is put off, with no step chosen for it yet.
 - For step 1.4d: if the ledger is missing and there is no backup or export to restore, the app has no way to start over. Add one that asks first and keeps the old files.
 - Azeret Mono isn't bundled with the app, because the scan refuses font files. The iPhone app will need it bundled.
 - The register is built from its own rows, not a standard Mac table, so typing and tabbing stay under its control. Column widths are kept separately for each kind of register. Columns can be wider than the window, and then the register scrolls sideways. The list also runs under the sidebar, so test register layout beside one.
@@ -53,6 +54,7 @@ All are rare or small. None deletes a backup.
 
 Open:
 
+- **An old key file can bring back an old recovery code. Fix before real data goes in.** If only `ledger.key` is restored from an older copy, the next save puts the older code back into the ledger, and the newest code stops opening it. The app still says a code is saved. The same may follow if saving a new code fails and putting the old key file back fails too. To fix it, store a number with each locked copy of the key, raise it with every new code, and always keep the highest. This changes the file format, so Budgie Dev has to start again.
 - **A backup locked with a different key.** If someone copies one in under today's date, the app reports that it can't back up and leaves the file alone.
 - **Backups folder can't be read.** The app warns that backing up failed and won't restore over the current data, but the list in Settings still says there are no backups.
 - **Clock was ahead, app not used.** If nobody opens or changes anything between the clock being corrected and the misdated day arriving, that backup counts as the day's own and no new one is made. The date alone can't reveal this.
