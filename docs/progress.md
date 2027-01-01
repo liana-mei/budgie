@@ -9,7 +9,7 @@ Update this file in the same pull request as the work. The spec says what each s
 - [x] Phase 1.3: storage, backup, export, restore
 - [x] Phase 1.4a: theme, account list, register
 - [x] Phase 1.4b: adding and editing accounts and transactions
-- [ ] Phase 1.4c: categories: nesting, order, colors, Settings page
+- [x] Phase 1.4c: categories: nesting, order, colors, Settings page
 - [ ] Phase 1.4d: CSV export, export reminder, starting over
 - [ ] Phase 1.5: CSV import
 - [ ] Phase 1.6: reconciliation, scheduled transactions
@@ -27,7 +27,11 @@ Update this file in the same pull request as the work. The spec says what each s
 - Azeret Mono isn't bundled with the app, because the scan refuses font files. The iPhone app will need it bundled.
 - The register is built from its own rows, not a standard Mac table, so typing and tabbing stay under its control. Column widths are kept separately for each kind of register. Columns can be wider than the window, and then the register scrolls sideways. The list also runs under the sidebar, so test register layout beside one.
 - Dates are shown and typed in the format chosen in Settings. Saved data and file names always use `yyyy-mm-dd`.
-- For step 1.4c: make archiving a category an undo step, like every other ledger change. Otherwise undoing an earlier edit can be refused.
+- `tools/check.sh` builds Budgie Dev and runs every test and check. Use it instead of writing another script.
+- Categories are dragged with the app's own pointer tracking, not the Mac's drag and drop, so nothing from another app can land there. Points are measured from the visible part of the list, so scrolling while dragging keeps hold of the same one. It relies on every row having the same height.
+- Archiving a category also archives everything inside it. Bringing one back also brings back what it is inside and what is inside it.
+- Every category change can be undone except adding one, because categories are never deleted.
+- For Phase 6: moving categories on two devices can put each inside the other, or leave one in use inside an archived one. The ledger refuses to load that today, so sync needs a repair.
 - A tracking account's balance can't be updated for a date before its last recorded balance. Step 1.6 can allow it once stored balances are handled.
 - Undoing a rename can leave two accounts with the same name, if the old name was given to a new account in between. Balances stay right.
 - A row being typed is lost if the app quits before it is saved.

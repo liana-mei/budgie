@@ -124,7 +124,7 @@ struct TransactionDraft: Equatable, Redacted {
                 parts = others.map { line in
                     var part = Part()
                     part.category = line.category
-                    part.text = line.category.flatMap { ledger.categories[$0]?.name } ?? ""
+                    part.text = line.category.map(ledger.label) ?? ""
                     part.amount = Amount(-line.amount)
                     return part
                 }
@@ -133,14 +133,14 @@ struct TransactionDraft: Equatable, Redacted {
             guard others.count == 1 else { return nil }
             choice = .transfer(transfers[0])
             transferCategory = transaction.lines.lazy.compactMap(\.category).first
-            transferText = transferCategory.flatMap { ledger.categories[$0]?.name } ?? ""
+            transferText = transferCategory.map(ledger.label) ?? ""
         }
         choiceText = choice.map { Self.name(of: $0, in: ledger) } ?? ""
     }
 
     static func name(of choice: Choice, in ledger: Ledger) -> String {
         switch choice {
-        case .category(let id): ledger.categories[id]?.name ?? ""
+        case .category(let id): ledger.label(of: id)
         case .transfer(let id): "Transfer: \(ledger.accounts[id]?.name ?? "")"
         case .split: "Split"
         }
@@ -150,6 +150,16 @@ struct TransactionDraft: Equatable, Redacted {
     func needsTransferCategory(in ledger: Ledger) -> Bool {
         guard case .transfer(let other) = choice, let account, let from = ledger.accounts[account], let to = ledger.accounts[other] else { return false }
         return from.isInBudget != to.isInBudget
+    }
+
+    /// The category chosen in a box. Nil while it is only half typed.
+    func category(at place: EntryPlace) -> RecordID<BudgetCategory>? {
+        switch place {
+        case .category: if case .category(let id) = choice { id } else { nil }
+        case .transferCategory: transferCategory
+        case .part(let id, .category): parts.first { $0.id == id }?.category
+        default: nil
+        }
     }
 
     /// The boxes in the order Tab visits them.

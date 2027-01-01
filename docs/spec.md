@@ -155,7 +155,12 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 - Amounts have Outflow and Inflow columns. A display setting switches to one column with plus and minus.
 - Dates are shown in the format typed in Settings, such as `mm/dd/yy` or `dd mmm yyyy`. Typed dates are read in the same order, so the day comes first if the format puts it first. Saved data and file names always use `yyyy-mm-dd`.
 - The category field suggests existing categories as you type, with "+ New Category" last. That opens a panel on the right to set where the category is nested and its color, then returns you to the row.
-- A Categories page in Settings renames, reorders, colors and nests categories. Nesting has no fixed limit. Phase 2 decides which levels can hold budget money.
+- Settings has three tabs: Display, Categories and Saves. Saves holds exports and backups.
+- Times show in 12 or 24 hours, as chosen in Display. Until then they follow the Mac. File names always use 24 hours.
+- Category names show as colored badges. Display settings can switch them to colored dots beside the name. The row being edited shows them the same way.
+- Display settings can replace the 12 standard category colors with your own list of hex codes, of any length. Categories keep the color they have until it is changed.
+- Opening a category shows how many transactions use it, and the earliest and most recent dates. Ones inside it aren't counted.
+- The Categories tab in Settings renames, reorders, colors and nests categories. Archiving one takes everything inside it along. Income and spending categories can't go inside each other, and two categories can share a name only in different places. A nested category uses the color of the one it is inside unless it has its own or is set to no color. Nesting has no fixed limit. Phase 2 decides which levels can hold budget money.
 
 ### Reconciliation
 
@@ -380,7 +385,7 @@ Build in small steps, each its own pull request with tests:
 3. Storage that follows the sync rules above, with daily backup, encrypted export and restore.
 4. Screens, all styled from the theme file, in four parts:
    - 4a: the theme, account list and register.
-   - 4b: adding and editing accounts and transactions. "+ New Category" asks only for a name.
+   - 4b: adding and editing accounts and transactions.
    - 4c: categories: nesting, order, colors, their Settings page and the right-hand panel.
    - 4d: plain CSV export with its warning, a reminder to keep an encrypted export elsewhere, and a way to start over when there is nothing to restore.
 5. CSV import: column mapping, duplicate removal, matching, payee cleanup and the review queue.

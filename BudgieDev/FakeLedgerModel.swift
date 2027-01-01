@@ -13,13 +13,14 @@ final class FakeLedgerModel: ObservableObject {
 
         var id: String { backup.id }
         let dates: DateStyle
+        let uses24Hours: Bool
 
-        /// Such as "2001-12-31 at 4:52 PM", with the date as chosen in Settings.
+        /// Such as "2001-12-31 at 4:52 PM", with the date and time as chosen in Settings.
         var when: String {
             guard let madeAt else { return CalendarDay(backup.day).map(dates.text) ?? backup.day }
             let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: madeAt)
             guard let day = CalendarDay(year: parts.year ?? 0, month: parts.month ?? 0, day: parts.day ?? 0) else { return backup.day }
-            return "\(dates.text(day)) at \(madeAt.formatted(date: .omitted, time: .shortened))"
+            return "\(dates.text(day)) at \(ClockTime.text(madeAt, uses24Hours: uses24Hours))"
         }
     }
 
@@ -66,6 +67,12 @@ final class FakeLedgerModel: ObservableObject {
         today: { .today() },
         report: { [weak self] in self?.notice = $0 })
 
+    private(set) lazy var categoryEditor = CategoryEditor(
+        ledger: { [weak self] in self?.ledger ?? Ledger() },
+        save: { [weak self] in try self?.save($0) },
+        record: { [weak self] in self?.editor.canUndo($0) })
+
+    private var uses24Hours: Bool { UserDefaults.standard.object(forKey: ClockTime.settingName) as? Bool ?? ClockTime.macUses24Hours }
     private var dates: DateStyle { UserDefaults.standard.string(forKey: DateStyle.settingName).flatMap(DateStyle.init) ?? DateStyle() }
 
     /// The lists built here show dates, so they are built again.
@@ -97,7 +104,12 @@ final class FakeLedgerModel: ObservableObject {
 
     /// Goes there unless a half-typed row needs fixing first.
     func go(to new: Screen) {
-        if editor.leave() { screen = new }
+        if editor.leave(), categoryEditor.leave() { screen = new }
+    }
+
+    /// Stays on the tab that is open, if one is.
+    func openSettings() {
+        if !screen.isInSettings { go(to: .settings(.display)) }
     }
 
     /// A form is open, so nothing else may start until it is finished.
@@ -105,7 +117,8 @@ final class FakeLedgerModel: ObservableObject {
 
     func newTransaction() {
         guard !isAsking else { return }
-        if screen == .settings { go(to: .allTransactions) }
+        if screen.isInSettings { go(to: .allTransactions) }
+        guard !screen.isInSettings else { return }
         search = ""
         editor.beginNew()
     }
@@ -175,6 +188,7 @@ final class FakeLedgerModel: ObservableObject {
             }
             // The undo steps belong to the old data. A restore that fails keeps them.
             editor.reset()
+            categoryEditor.reset()
         }
     }
 
@@ -259,7 +273,7 @@ final class FakeLedgerModel: ObservableObject {
 
     private func refresh() {
         backups = LedgerStore.backups(in: folder)
-            .map { BackupRow(backup: $0, madeAt: $0.madeAt, dates: dates) }
+            .map { BackupRow(backup: $0, madeAt: $0.madeAt, dates: dates, uses24Hours: uses24Hours) }
             .sorted { ($0.madeAt ?? .distantPast) > ($1.madeAt ?? .distantPast) }
         // Added to any other message, never in place of it.
         if let problem = store?.backupProblem { notice = [notice, problem.message].compactMap { $0 }.joined(separator: "\n\n") }
@@ -269,6 +283,7 @@ final class FakeLedgerModel: ObservableObject {
         // A restore can bring back a ledger without the account on screen.
         if case .account(let id) = screen, ledger.accounts[id] == nil { screen = .allTransactions }
         loadRegister()
+        categoryEditor.refresh()
     }
 
     // MARK: Register

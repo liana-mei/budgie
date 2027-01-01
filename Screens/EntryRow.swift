@@ -4,6 +4,7 @@ import SwiftUI
 /// The row being typed, in the same columns as the finished ones, with any extra lines below it.
 struct EntryRow: View {
     @Environment(\.theme) private var theme
+    @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     @ObservedObject var editor: RegisterEditor
     @ObservedObject var scrolled: SidewaysScroll
     /// The width on screen, which can be less than the row's.
@@ -99,19 +100,38 @@ struct EntryRow: View {
     }
 
     private func field(_ place: EntryPlace, _ width: CGFloat, isTrailing: Bool = false) -> some View {
-        let isFocused = editor.focus.place == place
-        return EntryField(name: place.name, text: editor.text(at: place), isTrailing: isTrailing,
-                          ledgerUndo: editor.undoFromBoxes,
-                          focusRequest: isFocused ? editor.focus.request : nil,
-                          onReady: { editor.ready(place, $0) }) {
-            editor.type($0, at: place)
-        } onFocus: {
-            editor.focused(place)
-        } onCommand: {
-            editor.command($0, at: place)
+        let isFocused = editor.focus.place == place, category = editor.draft?.category(at: place)
+        let color = category.flatMap { id in ledger.categoryTree().first { $0.id == id }?.color }
+        return HStack(spacing: 6) {
+            if look == .dots, let color { CategoryDots(colors: [color]) }
+            EntryField(name: place.name, text: editor.text(at: place), isTrailing: isTrailing,
+                       ledgerUndo: editor.undoFromBoxes,
+                       focusRequest: isFocused ? editor.focus.request : nil,
+                       onReady: { editor.ready(place, $0) }) {
+                editor.type($0, at: place)
+            } onFocus: {
+                editor.focused(place)
+            } onCommand: {
+                editor.command($0, at: place)
+            }
         }
         .padding(.horizontal, 4)
         .frame(width: width, height: 22)
+        .background {
+            // While the cursor is here the whole box is the badge, so the text can still be changed.
+            if look == .badges, category != nil, isFocused { RoundedRectangle(cornerRadius: 4).fill(theme.badge(color)).padding(2) }
+        }
+        .overlay {
+            // Covers the plain text, and lets clicks through to it.
+            if look == .badges, category != nil, !isFocused {
+                CategoryMark(look: look, name: editor.text(at: place), color: color, height: 18)
+                    .padding(.horizontal, 2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .background(theme.page)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .background(theme.page)
         .border(isFocused ? theme.accent : theme.line)
         .anchorPreference(key: FocusedBox.self, value: .bounds) { isFocused ? $0 : nil }
@@ -129,6 +149,7 @@ struct SuggestionList: View {
     static let mostRows = 8
 
     @Environment(\.theme) private var theme
+    @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     @ObservedObject var editor: RegisterEditor
 
     static func height(_ count: Int) -> CGFloat { CGFloat(min(count, mostRows)) * rowHeight }
@@ -158,48 +179,21 @@ struct SuggestionList: View {
     }
 
     private func line(_ suggestion: RegisterEditor.Suggestion, _ index: Int) -> some View {
-        Text(suggestion.name)
-            .font(theme.ledger)
-            .foregroundStyle(suggestion.value == .newCategory ? theme.accent : theme.text)
-            .lineLimit(1)
+        Group {
+            if let category = suggestion.category {
+                CategoryMark(look: look, name: suggestion.shown, color: category.color)
+            } else {
+                Text(suggestion.shown)
+                    .font(theme.ledger)
+                    .foregroundStyle(suggestion.value == .newCategory ? theme.accent : theme.text)
+                    .lineLimit(1)
+            }
+        }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: Self.rowHeight, maxHeight: Self.rowHeight, alignment: .leading)
             .background(index == editor.highlighted ? theme.selection : theme.page)
             .contentShape(.rect)
             .onTapGesture { editor.choose(suggestion) }
             .accessibilityAddTraits(.isButton)
-    }
-}
-
-/// Just a name and a kind for now. Nesting and color come with the Categories page.
-struct NewCategorySheet: View {
-    @Environment(\.theme) private var theme
-    @ObservedObject var editor: RegisterEditor
-
-    var body: some View {
-        Form {
-            Section {
-                TextField("Name", text: name)
-                Toggle("This is income, such as pay or interest", isOn: isIncome)
-            } header: {
-                Text("New Category")
-            } footer: {
-                if let problem = editor.newCategory?.problem { Text(problem).foregroundStyle(theme.moneyOut) }
-            }
-        }
-        .formStyle(.grouped)
-        .font(theme.body)
-        .frame(width: 400)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { TextButton("Cancel") { editor.closeNewCategory() } }
-            ToolbarItem(placement: .confirmationAction) { TextButton("Add") { editor.addCategory() } }
-        }
-    }
-
-    private var name: Binding<String> {
-        Binding { editor.newCategory?.name ?? "" } set: { editor.newCategory?.name = $0 }
-    }
-    private var isIncome: Binding<Bool> {
-        Binding { editor.newCategory?.isIncome ?? false } set: { editor.newCategory?.isIncome = $0 }
     }
 }

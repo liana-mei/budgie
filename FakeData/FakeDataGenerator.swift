@@ -10,6 +10,11 @@ struct FakeDataGenerator: Sendable {
         let cents: ClosedRange<Int>
     }
 
+    /// The categories that hold others.
+    private static let nested: [(String, CategoryColor, [String])] = [
+        ("Fake Food", .moss, ["Fake Groceries", "Fake Dining"]), ("Fake Home", .violet, ["Fake Rent", "Fake Household"]),
+    ]
+
     private static let shops = [
         Shop(payee: "Fake Grocer", category: "Fake Groceries", cents: 1_200...16_000),
         Shop(payee: "Fake Noodle Bar", category: "Fake Dining", cents: 900...6_500),
@@ -38,6 +43,15 @@ struct FakeDataGenerator: Sendable {
         let brokerage = try account("Fake Brokerage", .brokerage, opening: 900_000)
 
         var categories: [String: RecordID<BudgetCategory>] = [:]
+        for (name, color, inside) in Self.nested {
+            let outer = BudgetCategory(id: .init(random.uuid()), name: name, color: color)
+            try ledger.add(outer)
+            for (position, name) in inside.enumerated() {
+                let new = BudgetCategory(id: .init(random.uuid()), name: name, parent: outer.id, position: position)
+                try ledger.add(new)
+                categories[name] = new.id
+            }
+        }
         func category(_ name: String, isIncome: Bool = false) throws(LedgerError) -> RecordID<BudgetCategory> {
             if let known = categories[name] { return known }
             let new = BudgetCategory(id: .init(random.uuid()), name: name, isIncome: isIncome)

@@ -4,12 +4,10 @@ local budgeting app to keep my financial information away from AI while doing we
 
 ## Building
 
-Open `Budgie.xcodeproj` in Xcode 27 or later and run the **Budgie Dev** scheme. It holds only made-up data. Run the tests with Command-U, or:
+Open `Budgie.xcodeproj` in Xcode 27 or later and run the **Budgie Dev** scheme. It holds only made-up data. Run the tests with Command-U. To build Budgie Dev into `.build/dev` and run every test and check:
 
 ```sh
-xcodebuild -project Budgie.xcodeproj -scheme "Budgie Dev" -derivedDataPath .build/tests build-for-testing
-xcrun xctest .build/tests/Build/Products/Debug/BudgieTests.xctest
-python3 tools/test_project.py
+tools/check.sh
 ```
 
 The **Budgie** scheme is the real app. It won't build until the build reviewer has passed that exact commit.

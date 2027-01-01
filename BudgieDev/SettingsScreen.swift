@@ -2,28 +2,92 @@ import BudgieCore
 import BudgieStorage
 import SwiftUI
 
-/// Display choices, plus backups, export and restore, kept out of the way of everyday use.
+/// Everything kept out of the way of everyday use, in tabs.
 struct SettingsScreen: View {
     @Environment(\.theme) private var theme
+    @ObservedObject var model: FakeLedgerModel
+    let tab: SettingsTab
+    let ledgerUndo: UndoManager?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Settings").font(theme.title).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+                .padding([.horizontal, .top])
+            HStack(spacing: 24) {
+                ForEach(SettingsTab.allCases) { button($0) }
+            }
+            .padding(.horizontal)
+            .padding(.top, 12)
+            Divider()
+            switch tab {
+            case .display: DisplaySettings(model: model)
+            case .categories: CategoriesScreen(editor: model.categoryEditor, ledger: model.ledger, ledgerUndo: ledgerUndo)
+            case .saves: SavesSettings(model: model)
+            }
+        }
+        .background(theme.page)
+        .navigationTitle("Settings")
+        .toolbar(removing: .title)
+    }
+
+    private func button(_ choice: SettingsTab) -> some View {
+        Button { model.go(to: .settings(choice)) } label: {
+            Text(choice.rawValue)
+                .font(theme.body)
+                .foregroundStyle(choice == tab ? theme.accent : theme.quiet)
+                .padding(.vertical, 8)
+                .overlay(alignment: .bottom) { if choice == tab { Rectangle().fill(theme.accent).frame(height: 2) } }
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(choice == tab ? .isSelected : [])
+    }
+}
+
+private struct DisplaySettings: View {
+    @Environment(\.theme) private var theme
     @AppStorage(AmountColumns.settingName) private var columns = AmountColumns.outAndIn
+    @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     @AppStorage(DateStyle.settingName) private var dates = DateStyle()
+    @AppStorage(CategoryPalette.settingName) private var palette = CategoryPalette()
+    @AppStorage(ClockTime.settingName) private var uses24Hours = ClockTime.macUses24Hours
     @StateObject private var typing = DateStyleTyping()
+    @StateObject private var typingColors = CategoryPaletteTyping()
+    let model: FakeLedgerModel
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Amounts") {
+                    ThemedPicker(name: "Amounts", groups: [.init(options: AmountColumns.allCases.map { ($0.name, $0) })], selection: $columns)
+                }
+                LabeledContent("Categories") {
+                    ThemedPicker(name: "Categories", groups: [.init(options: CategoryLook.allCases.map { ($0.name, $0) })], selection: $look)
+                }
+                CategoryPaletteRow(typing: typingColors, palette: $palette)
+                DateStyleRow(typing: typing, dates: $dates, today: .today())
+                Toggle("24-hour time", isOn: $uses24Hours).toggleStyle(.switch)
+            }
+        }
+        .formStyle(.grouped)
+        .font(theme.body)
+        .onChange(of: dates) { model.datesChanged() }
+        .onChange(of: uses24Hours) { model.datesChanged() }
+    }
+}
+
+/// Backups, export and restore.
+private struct SavesSettings: View {
+    @Environment(\.theme) private var theme
     @ObservedObject var model: FakeLedgerModel
 
     var body: some View {
         Form {
-            Section("Display") {
-                LabeledContent("Amounts") {
-                    ThemedPicker(name: "Amounts", groups: [.init(options: AmountColumns.allCases.map { ($0.name, $0) })], selection: $columns)
-                }
-                DateStyleRow(typing: typing, dates: $dates, today: .today())
-            }
-
             Section {
                 LabeledContent("Save an encrypted copy") {
                     TextButton("Export…") { model.chooseWhereToExport() }
                 }
-                LabeledContent("Bring back an encrypted copy") {
+                LabeledContent("Restore an encrypted copy") {
                     TextButton("Restore from Export…") { model.chooseExportToRestore() }
                 }
             } header: {
@@ -53,7 +117,5 @@ struct SettingsScreen: View {
         }
         .formStyle(.grouped)
         .font(theme.body)
-        .navigationTitle("Settings")
-        .onChange(of: dates) { model.datesChanged() }
     }
 }

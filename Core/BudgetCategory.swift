@@ -13,10 +13,19 @@ public struct BudgetCategory: Identifiable, Hashable, Sendable, Redacted {
     public var name: String
     public let kind: Kind
     public internal(set) var isArchived: Bool
+    /// The category it is inside, or nil at the top.
+    public internal(set) var parent: RecordID<BudgetCategory>?
+    /// Where it comes among the others in the same place.
+    public internal(set) var position: Int
+    /// Nil uses the color of the category it is inside. `blank` shows none.
+    public internal(set) var color: CategoryColor?
 
     public init(id: RecordID<BudgetCategory> = .init(), name: String, isIncome: Bool = false,
-                isArchived: Bool = false) {
+                isArchived: Bool = false, parent: RecordID<BudgetCategory>? = nil, position: Int = 0, color: CategoryColor? = nil) {
         self.init(id: id, name: name, kind: isIncome ? .income : .spending, isArchived: isArchived)
+        self.parent = parent
+        self.position = position
+        self.color = color
     }
 
     private init(id: RecordID<BudgetCategory>, name: String, kind: Kind, isArchived: Bool = false) {
@@ -24,6 +33,7 @@ public struct BudgetCategory: Identifiable, Hashable, Sendable, Redacted {
         self.name = name
         self.kind = kind
         self.isArchived = isArchived
+        position = 0
     }
 
     public var isBuiltIn: Bool { kind == .openingBalance || kind == .marketChange }

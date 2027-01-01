@@ -5,7 +5,17 @@ import SwiftUI
 enum Screen: Hashable {
     case allTransactions
     case account(RecordID<Account>)
-    case settings
+    case settings(SettingsTab)
+
+    var isInSettings: Bool {
+        if case .settings = self { true } else { false }
+    }
+}
+
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case display = "Display", categories = "Categories", saves = "Saves"
+
+    var id: Self { self }
 }
 
 struct Sidebar: View {
@@ -67,9 +77,9 @@ struct Sidebar: View {
 
     /// Kept apart from everyday things.
     private var settingsLink: some View {
-        link("Settings", "gearshape") { screen = .settings }
-            .foregroundStyle(screen == .settings ? theme.accent : theme.quiet)
-            .accessibilityAddTraits(screen == .settings ? .isSelected : [])
+        link("Settings", "gearshape") { if !screen.isInSettings { screen = .settings(.display) } }
+            .foregroundStyle(screen.isInSettings ? theme.accent : theme.quiet)
+            .accessibilityAddTraits(screen.isInSettings ? .isSelected : [])
     }
 
     private func link(_ name: String, _ symbol: String, action: @escaping () -> Void) -> some View {

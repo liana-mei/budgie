@@ -42,6 +42,16 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(widths.count, 1)
     }
 
+    func testTimes() {
+        let zone = TimeZone(identifier: "UTC")!
+        // Hours and minutes since 2001 began.
+        for (hour, minute, twelve, full) in [(0, 0, "12:00 AM", "00:00"), (9, 5, "9:05 AM", "09:05"), (12, 0, "12:00 PM", "12:00"), (16, 52, "4:52 PM", "16:52")] {
+            let date = Date(timeIntervalSinceReferenceDate: Double(hour * 3600 + minute * 60))
+            XCTAssertEqual(ClockTime.text(date, uses24Hours: false, zone: zone), twelve)
+            XCTAssertEqual(ClockTime.text(date, uses24Hours: true, zone: zone), full)
+        }
+    }
+
     func testAMissingFontIsNoticed() {
         XCTAssertTrue(Theme.isInstalled("Menlo"))
         XCTAssertFalse(Theme.isInstalled("Fake Font"))
@@ -67,6 +77,27 @@ final class ScreensTests: XCTestCase {
                                   (theme.selectionShade.light, theme.selectionShade.dark), (theme.pageShade.light, theme.pageShade.dark)] as [(UInt32, UInt32)] {
                 XCTAssertGreaterThan(contrast(shade.light, light), 4.5)
                 XCTAssertGreaterThan(contrast(shade.dark, dark), 4.5)
+            }
+        }
+        // Names on badges, which mix the color with what is behind.
+        func mix(_ top: UInt32, _ under: UInt32) -> UInt32 {
+            [16, 8, 0].reduce(0) { sum, shift in
+                let (a, b) = (Double(top >> UInt32(shift) & 0xFF), Double(under >> UInt32(shift) & 0xFF))
+                return sum | UInt32(a * theme.badgeStrength + b * (1 - theme.badgeStrength)) << UInt32(shift)
+            }
+        }
+        for shade in theme.categoryShades.values + [0x000000, 0xFFFFFF].map({ Theme.Shade(light: $0, dark: $0) }) {
+            for page in [theme.pageShade, theme.selectionShade] {
+                XCTAssertGreaterThan(contrast(theme.textShade.light, mix(shade.light, page.light)), 4.5)
+                XCTAssertGreaterThan(contrast(theme.textShade.dark, mix(shade.dark, page.dark)), 4.5)
+            }
+        }
+        // A dot isn't text, so 3 is enough.
+        XCTAssertEqual(Set(theme.categoryShades.keys), Set(CategoryColor.standard))
+        for shade in theme.categoryShades.values {
+            for page in [theme.pageShade, theme.selectionShade] {
+                XCTAssertGreaterThan(contrast(shade.light, page.light), 3)
+                XCTAssertGreaterThan(contrast(shade.dark, page.dark), 3)
             }
         }
     }

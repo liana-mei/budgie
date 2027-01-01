@@ -74,6 +74,22 @@ final class LedgerStoreTests: XCTestCase {
         XCTAssertTrue(try open().ledger.activeTransactions() == ledger.activeTransactions())
     }
 
+    func testNestedCategoriesAreSaved() throws {
+        try save(fake())
+        var saved = Ledger()
+        try open().change { ledger in
+            let all = ledger.categoryTree().filter { $0.category.kind != .income }.map(\.id)
+            for (inner, outer) in zip(all.dropFirst(), all) { try ledger.move(inner, under: outer) }
+            try ledger.setColor(.plum, all[1])
+            try ledger.setColor(CategoryColor(hex: "#2E86C9"), all[3])
+            try ledger.setColor(.blank, all[4])
+            try ledger.setArchived(true, all[2])
+            saved = ledger
+        }
+        XCTAssertTrue(try open().ledger == saved)
+        XCTAssertGreaterThan(saved.categoryTree().map(\.depth).max() ?? 0, 3)
+    }
+
     /// A file exactly as the first version of the app saved it.
     private func saveVersion1(account: UUID = UUID(), category: UUID = UUID(), entry: UUID = UUID()) throws {
         let old = try Database(file: file, create: true)
@@ -93,6 +109,7 @@ final class LedgerStoreTests: XCTestCase {
         let store = try open()
         XCTAssertEqual(store.ledger.balance(of: .init(account)).cents, -5)
         XCTAssertNil(store.ledger.transactions[.init(entry)]?.enteredAt)
+        XCTAssertTrue(store.ledger.categories[.init(category)] == BudgetCategory(id: .init(category), name: "Fake Food"), "At the top, with no color")
         let kept = store.backups.filter { $0.reason == "Before an upgrade" && $0.day == "2001-01-31" }
         XCTAssertEqual(kept.count, 1)
         XCTAssertEqual(try Data(contentsOf: kept[0].file), before)
@@ -216,7 +233,8 @@ final class LedgerStoreTests: XCTestCase {
         let changes = [
             "UPDATE transactions SET lines = replace(lines, '\"cents\":', '\"cents\":1')", "UPDATE transactions SET lines = '[]'",
             "UPDATE transactions SET date = '2001-02-30'", "UPDATE accounts SET kind = 'fake'", "DELETE FROM accounts",
-            "DELETE FROM categories", "UPDATE accounts SET isArchived = 2", "DROP TABLE accounts", "PRAGMA application_id = 5",
+            "DELETE FROM categories", "UPDATE accounts SET isArchived = 2", "UPDATE categories SET parent = id", "UPDATE categories SET parent = 'fake'",
+            "UPDATE categories SET color = 'fake'", "UPDATE categories SET color = '#2e86c9'", "DROP TABLE accounts", "PRAGMA application_id = 5",
         ]
         for sql in changes {
             try good.write(to: file)

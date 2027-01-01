@@ -15,7 +15,12 @@ public struct Ledger: Equatable, Sendable, Redacted {
     public init(accounts: [Account], categories: [BudgetCategory], transactions: [LedgerTransaction]) throws(LedgerError) {
         self.init()
         for account in accounts { try add(account) }
-        for category in categories { try add(category) }
+        // All of them first, because one can be listed before the category it is inside.
+        for category in categories {
+            guard self.categories[category.id] == nil else { throw .idAlreadyUsed }
+            self.categories[category.id] = category
+        }
+        try checkNesting()
         for transaction in transactions {
             guard self.transactions[transaction.id] == nil else { throw .idAlreadyUsed }
             // Old transactions may use archived accounts and categories.
@@ -33,7 +38,7 @@ public struct Ledger: Equatable, Sendable, Redacted {
 
     public mutating func add(_ category: BudgetCategory) throws(LedgerError) {
         guard categories[category.id] == nil else { throw .idAlreadyUsed }
-        categories[category.id] = category
+        try changeCategories { $0[category.id] = category }
     }
 
     public mutating func rename(_ id: RecordID<Account>, to name: String) throws(LedgerError) {
@@ -53,7 +58,72 @@ public struct Ledger: Equatable, Sendable, Redacted {
 
     public mutating func setArchived(_ archived: Bool, _ id: RecordID<BudgetCategory>) throws(LedgerError) {
         try requireOwn(id)
-        categories[id]?.isArchived = archived
+        // Archiving takes everything inside along. Bringing one back also brings back what it is inside.
+        var changed = [id] + descendants(of: id).map(\.id)
+        var outer = archived ? nil : categories[id]?.parent
+        while let next = outer {
+            changed.append(next)
+            outer = categories[next]?.parent
+        }
+        for id in changed { categories[id]?.isArchived = archived }
+    }
+
+    public mutating func setColor(_ color: CategoryColor?, _ id: RecordID<BudgetCategory>) throws(LedgerError) {
+        try requireOwn(id)
+        categories[id]?.color = color
+    }
+
+    /// Puts a category inside another, or at the top, just before one that is already there. Without one, it goes last.
+    public mutating func move(_ id: RecordID<BudgetCategory>, under parent: RecordID<BudgetCategory>?,
+                              before next: RecordID<BudgetCategory>? = nil) throws(LedgerError) {
+        try requireOwn(id)
+        var order = siblings(under: parent, isIncome: categories[id]?.kind == .income).map(\.id).filter { $0 != id }
+        order.insert(id, at: next.flatMap { order.firstIndex(of: $0) } ?? order.count)
+        try changeCategories {
+            $0[id]?.parent = parent
+            for (position, id) in order.enumerated() { $0[id]?.position = position }
+        }
+    }
+
+    /// Puts categories back as they were, for undo. One added inside them since is archived if they are.
+    /// Returns those extra ones as they were before, so undoing this can include them.
+    public mutating func restore(_ old: [BudgetCategory]) throws(LedgerError) -> [BudgetCategory] {
+        let before = categories
+        for category in old { try requireOwn(category.id) }
+        let added = Set(categories.keys).subtracting(old.map(\.id))
+        try changeCategories { all in
+            for category in old { all[category.id] = category }
+            for category in old where category.isArchived {
+                var waiting = [category.id]
+                while let outer = waiting.popLast() {
+                    for id in added where all[id]?.parent == outer && all[id]?.isArchived == false {
+                        all[id]?.isArchived = true
+                        waiting.append(id)
+                    }
+                }
+            }
+        }
+        return added.compactMap { before[$0] == categories[$0] ? nil : before[$0] }
+    }
+
+    /// Nothing changes if the result would break a rule.
+    private mutating func changeCategories(_ work: (inout [RecordID<BudgetCategory>: BudgetCategory]) -> Void) throws(LedgerError) {
+        var new = self
+        work(&new.categories)
+        try new.checkNesting()
+        self = new
+    }
+
+    private func checkNesting() throws(LedgerError) {
+        for category in categories.values {
+            guard let id = category.parent else { continue }
+            guard let parent = categories[id] else { throw .unknownCategory }
+            guard !parent.isBuiltIn && !category.isBuiltIn else { throw .builtInCategory }
+            guard parent.kind == category.kind else { throw .mixedCategoryKinds }
+            guard !parent.isArchived || category.isArchived else { throw .archivedCategory }
+        }
+        // Categories going around in a circle can't be reached from the top.
+        guard categoryTree().count == categories.values.filter({ !$0.isBuiltIn }).count else { throw .categoryInsideItself }
     }
 
     private func requireOwn(_ id: RecordID<BudgetCategory>) throws(LedgerError) {
@@ -75,6 +145,15 @@ public struct Ledger: Equatable, Sendable, Redacted {
         // Only setDeleted changes the mark, so saving an older copy can't quietly undo a deletion.
         var new = transaction
         new.isDeleted = old.isDeleted
+        transactions[new.id] = new
+    }
+
+    /// Puts an earlier version back, for undo. It may use accounts and categories archived since.
+    public mutating func restore(_ old: LedgerTransaction) throws(LedgerError) {
+        guard let current = transactions[old.id] else { throw .unknownTransaction }
+        try check(old, replacing: old)
+        var new = old
+        new.isDeleted = current.isDeleted
         transactions[new.id] = new
     }
 
