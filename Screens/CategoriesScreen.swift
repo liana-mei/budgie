@@ -1,26 +1,26 @@
 import BudgieCore
 import SwiftUI
 
-/// Every category, with the one you pick open on the right.
+/// The Categories tab in Settings: every category, with the one you pick open on the right.
 struct CategoriesScreen: View {
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
+    /// Turns itself off when a drag ends, even one macOS cancels.
+    @GestureState private var isDragging = false
     @ObservedObject var editor: CategoryEditor
     let ledger: Ledger
     let ledgerUndo: UndoManager?
-    let back: () -> Void
 
     var body: some View {
         let places = ledger.categoryTree()
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Categories").font(theme.title).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+                HStack {
                     Spacer()
-                    TextButton("Settings", action: back)
                     TextButton("New Category") { editor.beginNew() }
                 }
-                .padding()
-                Divider()
+                .padding([.horizontal, .top])
                 list(places)
             }
             if editor.new != nil {
@@ -33,8 +33,11 @@ struct CategoriesScreen: View {
             }
         }
         .background(theme.page)
-        .navigationTitle("Categories")
-        .toolbar(removing: .title)
+        .onChange(of: isDragging) {
+            // A moment later, so an ordinary release can drop it first.
+            if !isDragging { DispatchQueue.main.async { if !self.isDragging { editor.stopDragging() } } }
+        }
+        .onDisappear { editor.stopDragging() }
         .confirmationDialog("Archive this category?", isPresented: Binding { editor.archiving != nil } set: { if !$0 { editor.archiving = nil } },
                             presenting: editor.archiving) { _ in
             Button("Archive All") { editor.confirmArchive() }
@@ -52,12 +55,17 @@ struct CategoriesScreen: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(rows.groups, id: \.title) { group in
                             heading(group.title)
-                            ForEach(group.places) { CategoryRow(editor: editor, place: $0) }
+                            ForEach(group.places) { CategoryRow(editor: editor, place: $0, look: look) }
                         }
                     }
+                    .animation(movement, value: rows.order.map(\.id))
                     .gesture(dragging(rows, width: space.size.width))
+                    .onGeometryChange(for: Double.self) { $0.frame(in: .named(Self.visible)).minY } action: { editor.lifted.listTop = $0 }
                     .padding(.bottom)
                 }
+                .coordinateSpace(.named(Self.visible))
+                .overlay(alignment: .topLeading) { lifted(places) }
+                .clipped()
             }
             .onChange(of: editor.selected) { if let id = editor.selected { scroll.scrollTo(id) } }
             .onChange(of: editor.spot) {
@@ -71,13 +79,30 @@ struct CategoriesScreen: View {
         .overlay { if places.isEmpty { ContentUnavailableView("No Categories Yet", systemImage: "tag") } }
     }
 
-    /// Measured from the top of the list, however far it is scrolled.
+    private static let visible = "visible"
+
+    private var movement: Animation? { reducesMotion ? nil : .snappy(duration: 0.22) }
+
+    /// A copy of the row that rises off the list and follows the pointer.
+    private func lifted(_ places: [CategoryPlace]) -> some View {
+        ZStack(alignment: .topLeading) {
+            if let place = places.first(where: { $0.id == editor.dragged }) {
+                LiftedCategory(position: editor.lifted, place: place, look: look)
+                    .transition(reducesMotion ? .identity : .scale(scale: 0.96).combined(with: .opacity))
+            }
+        }
+        .animation(movement, value: editor.dragged)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
     /// Follows the pointer itself instead of using the Mac's drag and drop, so nothing dragged from another app can land here.
     private func dragging(_ rows: CategoryRows, width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 5, coordinateSpace: .local)
+        DragGesture(minimumDistance: 3, coordinateSpace: .named(Self.visible))
             .onChanged { drag in
                 editor.drag(from: drag.startLocation, to: drag.location, width: width, in: rows)
             }
+            .updating($isDragging) { _, isDragging, _ in isDragging = true }
             .onEnded { _ in editor.drop() }
     }
 
@@ -93,27 +118,86 @@ struct CategoriesScreen: View {
     }
 }
 
+/// A row's handle and name, in the list and while it is dragged.
+private struct CategoryRowContent: View {
+    static let handleWidth: CGFloat = 14
+
+    let place: CategoryPlace
+    let look: CategoryLook
+    /// The handle is in use. The list's own copy stays behind, faded.
+    let isDragged: Bool
+    var isLifted = false
+
+    private var isArchived: Bool { place.category.isArchived }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            DragHandle(isDragged: isDragged).frame(width: Self.handleWidth).opacity(isArchived ? 0 : 1)
+            CategoryMark(look: look, name: isArchived ? place.path : place.category.name, color: place.color, isQuiet: isArchived)
+                .help(place.path)
+                .padding(.leading, isArchived || isLifted ? 0 : CGFloat(place.depth) * 22)
+        }
+        .padding(.horizontal)
+        .frame(height: CategoryRows.rowHeight)
+    }
+
+    /// Where a name at this depth starts.
+    static func indent(_ depth: Int) -> CGFloat { 16 + handleWidth + 10 + CGFloat(depth) * 22 }
+}
+
+/// Two lines with an arrow above and below.
+private struct DragHandle: View {
+    @Environment(\.theme) private var theme
+    let isDragged: Bool
+
+    var body: some View {
+        Path { path in
+            path.addLines([CGPoint(x: 4, y: 4), CGPoint(x: 7, y: 1), CGPoint(x: 10, y: 4)])
+            path.move(to: CGPoint(x: 1, y: 7.5))
+            path.addLine(to: CGPoint(x: 13, y: 7.5))
+            path.move(to: CGPoint(x: 1, y: 10.5))
+            path.addLine(to: CGPoint(x: 13, y: 10.5))
+            path.addLines([CGPoint(x: 4, y: 14), CGPoint(x: 7, y: 17), CGPoint(x: 10, y: 14)])
+        }
+        .strokedPath(StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+        .fill(isDragged ? theme.accent : theme.quiet)
+        .frame(width: 14, height: 18)
+        .contentShape(.rect)
+        .pointerStyle(isDragged ? .grabActive : .grabIdle)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct LiftedCategory: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject var position: LiftedRow
+    let place: CategoryPlace
+    let look: CategoryLook
+
+    var body: some View {
+        CategoryRowContent(place: place, look: look, isDragged: true, isLifted: true)
+            // Only as wide as its name, so the line showing where it will land stays in sight.
+            .fixedSize()
+            .background { RoundedRectangle(cornerRadius: 6).fill(theme.page) }
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(theme.accent) }
+            .raised()
+            .scaleEffect(1.06, anchor: .leading)
+            .offset(x: 6 + CGFloat(place.depth) * 22 + position.place.x, y: position.place.y)
+    }
+}
+
 private struct CategoryRow: View {
     @Environment(\.theme) private var theme
     @ObservedObject var editor: CategoryEditor
     let place: CategoryPlace
+    let look: CategoryLook
 
     private var id: RecordID<BudgetCategory> { place.id }
     private var isArchived: Bool { place.category.isArchived }
 
     var body: some View {
-        HStack(spacing: 8) {
-            CategoryDots(colors: place.color.map { [$0] } ?? [])
-            Text(isArchived ? place.path : place.category.name)
-                .font(theme.ledger)
-                .foregroundStyle(isArchived ? theme.quiet : theme.text)
-                .lineLimit(1)
-                .help(place.path)
-            Spacer()
-        }
-        .padding(.leading, isArchived ? 0 : CGFloat(place.depth) * 22)
-        .padding(.horizontal)
-        .frame(height: CategoryRows.rowHeight)
+        CategoryRowContent(place: place, look: look, isDragged: editor.dragged == id)
+            .frame(maxWidth: .infinity, alignment: .leading)
         .background(editor.selected == id ? theme.selection : theme.page)
         .overlay { if editor.spot == .inside(id) { Rectangle().strokeBorder(theme.accent) } }
         .overlay(alignment: .top) { if editor.spot == .before(id) { line } }
@@ -129,7 +213,7 @@ private struct CategoryRow: View {
                 Button("Archive") { editor.archive(id) }
             }
         }
-        .opacity(editor.dragged == id ? 0.5 : 1)
+        .opacity(editor.dragged == id ? 0.35 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(place.path)
         .accessibilityAddTraits(editor.selected == id ? [.isButton, .isSelected] : .isButton)
@@ -138,6 +222,6 @@ private struct CategoryRow: View {
 
     /// Starts where the category's name will.
     private var line: some View {
-        Rectangle().fill(theme.accent).frame(height: 2).padding(.leading, CGFloat(place.depth + (editor.isFirstInside(id) ? 1 : 0)) * 22 + 16)
+        Rectangle().fill(theme.accent).frame(height: 2).padding(.leading, CategoryRowContent.indent(place.depth + (editor.isFirstInside(id) ? 1 : 0)))
     }
 }

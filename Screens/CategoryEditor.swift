@@ -29,6 +29,9 @@ final class CategoryEditor: ObservableObject {
     @Published private(set) var nameRequest: Int?
     @Published private(set) var listRequest: Int?
 
+    /// Where the row being dragged is drawn.
+    let lifted = LiftedRow()
+
     private var dragStart: CGPoint?
     private var savedName = ""
     private var requests = 0
@@ -64,6 +67,7 @@ final class CategoryEditor: ObservableObject {
 
     /// Before going somewhere else. Returns false if the name still needs fixing.
     func leave() -> Bool {
+        stopDragging()
         guard new == nil else {
             new = nil
             return true
@@ -187,6 +191,7 @@ final class CategoryEditor: ObservableObject {
 
     func beginDragging(_ id: ID) { dragged = id }
 
+    /// Keeps the starting point, so the rest of an interrupted drag does nothing.
     func stopDragging() { (spot, dragged) = (nil, nil) }
 
     /// Below a category that holds others is above the first of them, so the dragged one ends up inside.
@@ -195,14 +200,19 @@ final class CategoryEditor: ObservableObject {
     }
 
     /// The pointer moved. A new starting point means a new drag, in case macOS never said the last one ended.
+    /// Points count from the top of what is visible, so scrolling doesn't move the starting point.
     func drag(from start: CGPoint, to point: CGPoint, width: Double, in rows: CategoryRows) {
-        if dragged == nil || start != dragStart {
+        if start != dragStart {
             stopDragging()
             dragStart = start
-            guard let row = rows.inUse(at: start.y) else { return }
+            guard let row = rows.inUse(at: start.y - lifted.listTop) else { return }
+            lifted.grip = row.height
             beginDragging(row.id)
         }
-        guard (0...width).contains(point.x), let row = rows.inUse(at: point.y) else { return dragLeft() }
+        // What was picked up is decided once. Otherwise scrolling could put another row under the starting point.
+        guard dragged != nil else { return }
+        lifted.place = CGPoint(x: point.x - start.x, y: point.y - lifted.grip)
+        guard (0...width).contains(point.x), let row = rows.inUse(at: point.y - lifted.listTop) else { return dragLeft() }
         drag(over: row.id, at: row.height, of: CategoryRows.rowHeight)
     }
 
@@ -221,7 +231,10 @@ final class CategoryEditor: ObservableObject {
 
     @discardableResult
     func drop() -> Bool {
-        defer { stopDragging() }
+        defer {
+            stopDragging()
+            dragStart = nil
+        }
         guard let target = spot, let id = dragged else { return false }
         guard saveName() else { return false }
         open(id)
@@ -302,6 +315,17 @@ final class CategoryEditor: ObservableObject {
         }
         return true
     }
+}
+
+/// Follows the pointer. Kept apart from the editor, so moving it doesn't redraw every row.
+@MainActor
+final class LiftedRow: ObservableObject {
+    /// How far sideways it has moved, and how far down it is from the top of what is visible.
+    @Published fileprivate(set) var place = CGPoint.zero
+    /// Where the whole list starts, from the same top. Less than zero once it is scrolled down.
+    var listTop = 0.0
+    /// How far down the row it was picked up.
+    fileprivate var grip = 0.0
 }
 
 /// The list on screen: three groups under headings. Every line has a fixed height, so a point can be matched to its row.

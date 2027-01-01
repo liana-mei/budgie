@@ -155,7 +155,9 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 - Amounts have Outflow and Inflow columns. A display setting switches to one column with plus and minus.
 - Dates are shown in the format typed in Settings, such as `mm/dd/yy` or `dd mmm yyyy`. Typed dates are read in the same order, so the day comes first if the format puts it first. Saved data and file names always use `yyyy-mm-dd`.
 - The category field suggests existing categories as you type, with "+ New Category" last. That opens a panel on the right to set where the category is nested and its color, then returns you to the row.
-- A Categories page in Settings renames, reorders, colors and nests categories. Archiving one takes everything inside it along. Income and spending categories can't go inside each other, and two categories can share a name only in different places. A nested category uses the dot color of the one it is inside unless it has its own. Nesting has no fixed limit. Phase 2 decides which levels can hold budget money.
+- Settings has three tabs: Display, Categories and Saves. Saves holds exports and backups.
+- Category names show as colored badges. Display settings can switch them to colored dots beside the name.
+- The Categories tab in Settings renames, reorders, colors and nests categories. Archiving one takes everything inside it along. Income and spending categories can't go inside each other, and two categories can share a name only in different places. A nested category uses the color of the one it is inside unless it has its own. Nesting has no fixed limit. Phase 2 decides which levels can hold budget money.
 
 ### Reconciliation
 

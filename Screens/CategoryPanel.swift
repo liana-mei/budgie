@@ -153,13 +153,14 @@ private struct PlacePicker: View {
 
 private struct ColorPicks: View {
     @Environment(\.theme) private var theme
+    @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     @Binding var color: CategoryColor?
     let isInside: Bool
 
     private static let columns = Array(repeating: GridItem(.fixed(28), spacing: 12), count: 6)
 
     var body: some View {
-        PanelLine(title: "Dot color") {
+        PanelLine(title: look == .badges ? "Badge color" : "Dot color") {
             LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 12) {
                 ForEach(CategoryColor.allCases, id: \.self) { swatch($0) }
             }
@@ -182,23 +183,5 @@ private struct ColorPicks: View {
         .buttonStyle(.plain)
         .accessibilityLabel(choice.rawValue.capitalized)
         .accessibilityAddTraits(color == choice ? .isSelected : [])
-    }
-}
-
-/// The colored dots beside a category's name.
-struct CategoryDots: View {
-    static let size: CGFloat = 8
-
-    @Environment(\.theme) private var theme
-    let colors: [CategoryColor]
-
-    var body: some View {
-        HStack(spacing: 3) {
-            // More than a few would push the names out of the column.
-            ForEach(colors.prefix(3), id: \.self) { Circle().fill(theme.category($0)).frame(width: Self.size, height: Self.size) }
-        }
-        // Keeps the names lined up when one has no color.
-        .frame(minWidth: Self.size)
-        .accessibilityHidden(true)
     }
 }

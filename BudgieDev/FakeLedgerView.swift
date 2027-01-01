@@ -53,10 +53,8 @@ struct FakeLedgerView: View {
                     addAccount: model.addAccount, editAccount: model.editAccount)
         } detail: {
             Group {
-                if model.screen == .settings {
-                    SettingsScreen(model: model)
-                } else if model.screen == .categories {
-                    CategoriesScreen(editor: model.categoryEditor, ledger: model.ledger, ledgerUndo: undoManager) { model.go(to: .settings) }
+                if case .settings(let tab) = model.screen {
+                    SettingsScreen(model: model, tab: tab, ledgerUndo: undoManager)
                         .onAppear { model.editor.undoManager = undoManager }
                 } else {
                     RegisterScreen(editor: model.editor, title: model.account?.name ?? "All Transactions", balance: model.account?.balance,

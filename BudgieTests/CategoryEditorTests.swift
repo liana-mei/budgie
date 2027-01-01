@@ -166,6 +166,38 @@ final class CategoryEditorTests: XCTestCase {
         XCTAssertFalse(editor.isFirstInside(desk.groceries.id))
         editor.reset()
         XCTAssertNil(editor.dragged)
+
+        // Scrolled down by two rows, then by one more with the button still held.
+        editor.lifted.listTop = -56
+        editor.drag(from: CGPoint(x: 50, y: 80), to: CGPoint(x: 65, y: 60), width: 400, in: rows)
+        XCTAssertEqual(editor.dragged, desk.home.id)
+        XCTAssertEqual(editor.spot, .inside(desk.fun.id))
+        XCTAssertEqual(editor.lifted.place, CGPoint(x: 15, y: 60 - 8), "Stays where it was picked up, 8 down the row")
+        editor.lifted.listTop = -84
+        editor.drag(from: CGPoint(x: 50, y: 80), to: CGPoint(x: 50, y: 30), width: 400, in: rows)
+        XCTAssertEqual(editor.dragged, desk.home.id, "Scrolling doesn't pick up another one")
+        XCTAssertEqual(editor.spot, .inside(desk.fun.id))
+
+        // Going somewhere else ends it, and the rest of that drag does nothing.
+        editor.lifted.listTop = -56
+        XCTAssertTrue(editor.leave())
+        XCTAssertNil(editor.dragged)
+        XCTAssertNil(editor.spot)
+        editor.drag(from: CGPoint(x: 50, y: 80), to: CGPoint(x: 50, y: 30), width: 400, in: rows)
+        XCTAssertNil(editor.dragged)
+        XCTAssertFalse(editor.drop())
+        editor.drag(from: CGPoint(x: 50, y: 80), to: CGPoint(x: 50, y: 30), width: 400, in: rows)
+        XCTAssertEqual(editor.dragged, desk.home.id, "The same starting point works again once it is let go")
+        XCTAssertNotNil(editor.spot)
+        editor.reset()
+
+        // Starts on a heading, then the list scrolls a row under that point.
+        editor.lifted.listTop = 0
+        editor.drag(from: CGPoint(x: 50, y: 20), to: CGPoint(x: 50, y: 110), width: 400, in: rows)
+        editor.lifted.listTop = -56
+        editor.drag(from: CGPoint(x: 50, y: 20), to: CGPoint(x: 50, y: 60), width: 400, in: rows)
+        XCTAssertNil(editor.dragged)
+        XCTAssertFalse(editor.drop())
     }
 
     /// Undo must never be refused, because that blocks every step before it.

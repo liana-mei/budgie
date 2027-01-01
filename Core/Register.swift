@@ -1,3 +1,10 @@
+/// A category in a register row, with the color to show it in.
+public struct RegisterCategory: Identifiable, Hashable, Sendable, Redacted {
+    public let id: RecordID<BudgetCategory>
+    public let name: String
+    public let color: CategoryColor?
+}
+
 /// One account's side of one transaction, so a transfer has a row in each account.
 public struct RegisterRow: Identifiable, Hashable, Sendable, Redacted {
     public struct ID: Hashable, Sendable {
@@ -15,15 +22,21 @@ public struct RegisterRow: Identifiable, Hashable, Sendable, Redacted {
     public let account: String
     public let payee: String
     public let memo: String
+    /// The other accounts, such as "Transfer: Savings". Empty when there are none.
+    public let transfer: String
+    public let categories: [RegisterCategory]
     /// The other accounts and the categories, such as "Transfer: Savings" or "Groceries, Household".
     public let detail: String
     /// The same, with where each category is nested, such as "Food › Groceries".
     public let fullDetail: String
-    /// One for each category that has a color, without repeats.
-    public let colors: [CategoryColor]
     public let amount: Money
     /// What the account held after this. Nil when the list covers every account.
     public let balance: Money?
+
+    /// One for each category that has a color, without repeats.
+    public var colors: [CategoryColor] {
+        categories.reduce(into: []) { if let color = $1.color, !$0.contains(color) { $0.append(color) } }
+    }
 }
 
 extension Ledger {
@@ -47,11 +60,13 @@ extension Ledger {
                     account: accounts[account]?.name ?? "",
                     payee: transaction.payee,
                     memo: transaction.memo,
+                    transfer: transfer(to: others),
+                    categories: transaction.lines.reduce(into: []) { found, line in
+                        guard let id = line.category, let category = categories[id], !found.contains(where: { $0.id == id }) else { return }
+                        found.append(RegisterCategory(id: id, name: category.name, color: places[id]?.color))
+                    },
                     detail: detail(of: transaction, besides: others) { categories[$0]?.name },
                     fullDetail: detail(of: transaction, besides: others) { places[$0]?.path ?? categories[$0]?.name },
-                    colors: transaction.lines.reduce(into: []) { colors, line in
-                        if let color = line.category.flatMap({ places[$0]?.color }), !colors.contains(color) { colors.append(color) }
-                    },
                     amount: amount,
                     balance: only == nil ? nil : balance))
             }
@@ -59,14 +74,17 @@ extension Ledger {
         return rows.reversed()
     }
 
+    private func transfer(to others: [RecordID<Account>]) -> String {
+        let names = others.compactMap { accounts[$0]?.name }
+        return names.isEmpty ? "" : "Transfer: " + names.joined(separator: ", ")
+    }
+
     private func detail(of transaction: LedgerTransaction, besides others: [RecordID<Account>],
                         calling name: (RecordID<BudgetCategory>) -> String?) -> String {
-        let names = others.compactMap { accounts[$0]?.name }
         var categoryNames: [String] = []
         for line in transaction.lines {
             if let name = line.category.flatMap(name), !categoryNames.contains(name) { categoryNames.append(name) }
         }
-        let transfer = names.isEmpty ? [] : ["Transfer: " + names.joined(separator: ", ")]
-        return (transfer + (categoryNames.isEmpty ? [] : [categoryNames.joined(separator: ", ")])).joined(separator: " · ")
+        return [transfer(to: others), categoryNames.joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }

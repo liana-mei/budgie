@@ -22,7 +22,7 @@ struct BudgieDevApp: App {
             }
             // Settings is a screen in the main window, not a window of its own.
             CommandGroup(replacing: .appSettings) {
-                Button("Settings…") { model.go(to: .settings) }
+                Button("Settings…") { model.openSettings() }
                     .keyboardShortcut(",")
                     .disabled(model.openingProblem != nil)
             }

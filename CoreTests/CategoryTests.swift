@@ -101,5 +101,8 @@ final class CategoryTests: XCTestCase {
         XCTAssertEqual(row.detail, "Fake Groceries, Fake Food, Fake Home, Fake Snacks")
         XCTAssertEqual(row.fullDetail, "Fake Food › Fake Groceries, Fake Food, Fake Home, Fake Food › Fake Groceries › Fake Snacks")
         XCTAssertEqual(row.colors, [.moss, .rose])
+        XCTAssertEqual(row.categories.map(\.name), ["Fake Groceries", "Fake Food", "Fake Home", "Fake Snacks"])
+        XCTAssertEqual(row.categories.map(\.color), [.moss, .moss, nil, .rose])
+        XCTAssertEqual(row.transfer, "")
     }
 }

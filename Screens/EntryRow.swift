@@ -129,6 +129,7 @@ struct SuggestionList: View {
     static let mostRows = 8
 
     @Environment(\.theme) private var theme
+    @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     @ObservedObject var editor: RegisterEditor
 
     static func height(_ count: Int) -> CGFloat { CGFloat(min(count, mostRows)) * rowHeight }
@@ -158,12 +159,15 @@ struct SuggestionList: View {
     }
 
     private func line(_ suggestion: RegisterEditor.Suggestion, _ index: Int) -> some View {
-        HStack(spacing: 6) {
-            if let color = suggestion.category?.color { CategoryDots(colors: [color]) }
-            Text(suggestion.shown)
-                .font(theme.ledger)
-                .foregroundStyle(suggestion.value == .newCategory ? theme.accent : theme.text)
-                .lineLimit(1)
+        Group {
+            if let category = suggestion.category {
+                CategoryMark(look: look, name: suggestion.shown, color: category.color)
+            } else {
+                Text(suggestion.shown)
+                    .font(theme.ledger)
+                    .foregroundStyle(suggestion.value == .newCategory ? theme.accent : theme.text)
+                    .lineLimit(1)
+            }
         }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: Self.rowHeight, maxHeight: Self.rowHeight, alignment: .leading)

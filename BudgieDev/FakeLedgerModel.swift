@@ -105,6 +105,11 @@ final class FakeLedgerModel: ObservableObject {
         if editor.leave(), categoryEditor.leave() { screen = new }
     }
 
+    /// Stays on the tab that is open, if one is.
+    func openSettings() {
+        if !screen.isInSettings { go(to: .settings(.display)) }
+    }
+
     /// A form is open, so nothing else may start until it is finished.
     var isAsking: Bool { accountForm != nil || askingPassphrase != nil }
 
@@ -295,7 +300,7 @@ final class FakeLedgerModel: ObservableObject {
         case .account(let id):
             register = ledger.register(for: id)
             editor.account = id
-        case .settings, .categories:
+        case .settings:
             register = []
         }
         filterRows()

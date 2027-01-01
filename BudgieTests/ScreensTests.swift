@@ -69,6 +69,19 @@ final class ScreensTests: XCTestCase {
                 XCTAssertGreaterThan(contrast(shade.dark, dark), 4.5)
             }
         }
+        // Names on badges, which mix the color with what is behind.
+        func mix(_ top: UInt32, _ under: UInt32) -> UInt32 {
+            [16, 8, 0].reduce(0) { sum, shift in
+                let (a, b) = (Double(top >> UInt32(shift) & 0xFF), Double(under >> UInt32(shift) & 0xFF))
+                return sum | UInt32(a * theme.badgeStrength + b * (1 - theme.badgeStrength)) << UInt32(shift)
+            }
+        }
+        for shade in theme.categoryShades.values {
+            for page in [theme.pageShade, theme.selectionShade] {
+                XCTAssertGreaterThan(contrast(theme.textShade.light, mix(shade.light, page.light)), 4.5)
+                XCTAssertGreaterThan(contrast(theme.textShade.dark, mix(shade.dark, page.dark)), 4.5)
+            }
+        }
         // A dot isn't text, so 3 is enough.
         XCTAssertEqual(Set(theme.categoryShades.keys), Set(CategoryColor.allCases))
         for shade in theme.categoryShades.values {

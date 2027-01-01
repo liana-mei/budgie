@@ -28,6 +28,7 @@ Update this file in the same pull request as the work. The spec says what each s
 - The register is built from its own rows, not a standard Mac table, so typing and tabbing stay under its control. Column widths are kept separately for each kind of register. Columns can be wider than the window, and then the register scrolls sideways. The list also runs under the sidebar, so test register layout beside one.
 - Dates are shown and typed in the format chosen in Settings. Saved data and file names always use `yyyy-mm-dd`.
 - `tools/check.sh` builds Budgie Dev and runs every test and check. Use it instead of writing another script.
+- Categories are dragged with the app's own pointer tracking, not the Mac's drag and drop, so nothing from another app can land there. Points are measured from the visible part of the list, so scrolling while dragging keeps hold of the same one. It relies on every row having the same height.
 - Archiving a category also archives everything inside it. Bringing one back also brings back what it is inside and what is inside it.
 - Every category change can be undone except adding one, because categories are never deleted.
 - For Phase 6: moving categories on two devices can put each inside the other, or leave one in use inside an archived one. The ledger refuses to load that today, so sync needs a repair.

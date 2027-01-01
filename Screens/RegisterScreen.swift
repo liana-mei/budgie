@@ -22,6 +22,7 @@ struct RegisterScreen: View {
     @Environment(\.undoManager) private var undoManager
     @AppStorage(AmountColumns.settingName) private var columns = AmountColumns.outAndIn
     @AppStorage(DateStyle.settingName) private var dates = DateStyle()
+    @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     @AppStorage(ColumnChanges.settingName) private var columnChanges = ColumnChanges()
     @StateObject private var scrolled = SidewaysScroll()
     @ObservedObject var editor: RegisterEditor
@@ -176,11 +177,23 @@ struct RegisterScreen: View {
     /// Just the names, to save space. Pointing at them shows where they are nested.
     private func category(_ row: RegisterRow, _ width: CGFloat) -> some View {
         HStack(spacing: 6) {
-            if showsDots { CategoryDots(colors: row.colors) }
-            Text(row.detail).font(theme.ledger).foregroundStyle(theme.text).lineLimit(1)
+            switch look {
+            case .badges:
+                if !row.transfer.isEmpty { plain(row.transfer) }
+                // More than two would leave no room for the names.
+                ForEach(row.categories.prefix(2)) { CategoryMark(look: look, name: $0.name, color: $0.color).layoutPriority(1) }
+                if row.categories.count > 2 { plain("+\(row.categories.count - 2)").fixedSize() }
+            case .dots:
+                if showsDots { CategoryDots(colors: row.colors) }
+                plain(row.detail)
+            }
         }
         .help(row.fullDetail)
         .frame(width: width, alignment: .leading)
+    }
+
+    private func plain(_ text: String) -> some View {
+        Text(text).font(theme.ledger).foregroundStyle(theme.text).lineLimit(1)
     }
 
     private func amount(_ text: String, _ money: Money, _ width: CGFloat) -> some View {
