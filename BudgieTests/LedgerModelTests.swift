@@ -41,6 +41,50 @@ final class LedgerModelTests: XCTestCase {
         XCTAssertEqual(model.groups.map(\.total).total(), model.netWorth)
     }
 
+    func testAChangedCategoryReachesTheScreens() throws {
+        let model = open()
+        let category = try XCTUnwrap(model.ledger.categories.values.first { $0.name == "Fake Groceries" })
+        model.go(to: .settings(.categories))
+        model.categoryEditor.select(category.id)
+        model.categoryEditor.type("Fake New Name")
+        XCTAssertTrue(model.categoryEditor.saveName())
+        XCTAssertEqual(model.ledger.categories[category.id]?.name, "Fake New Name")
+        model.go(to: .allTransactions)
+        XCTAssertTrue(model.rows.contains { $0.categories.contains { $0.name == "Fake New Name" } })
+    }
+
+    func testARenamedAccountReachesTheSidebar() throws {
+        let model = open()
+        let account = try XCTUnwrap(model.groups.first?.rows.first)
+        model.editAccount(account.id)
+        model.accountForm?.name = "Fake New Name"
+        model.saveAccount()
+        XCTAssertTrue(model.groups.flatMap(\.rows).contains { $0.id == account.id && $0.name == "Fake New Name" })
+    }
+
+    func testBackupsAreListedWhenTheirTabOpens() {
+        let model = open()
+        XCTAssertTrue(model.backups.isEmpty)
+        model.go(to: .settings(.saves))
+        XCTAssertEqual(model.backups.count, 1)
+    }
+
+    func testRestoringABackupUpdatesEverything() throws {
+        let model = open(), year = model.ledger, rows = model.rows, worth = model.netWorth
+        model.go(to: .settings(.saves))
+        let backup = try XCTUnwrap(model.backups.first)
+        model.go(to: .allTransactions)
+        model.editor.delete(try XCTUnwrap(rows.first { $0.amount != .zero && $0.transfer.isEmpty }).id)
+        XCTAssertNotEqual(model.netWorth, worth)
+        model.go(to: .settings(.saves))
+        model.restore(.backup(backup.backup))
+        XCTAssertEqual(model.backups.count, 2)
+        model.go(to: .allTransactions)
+        XCTAssertEqual(model.ledger, year)
+        XCTAssertEqual(model.rows, rows)
+        XCTAssertEqual(model.netWorth, worth)
+    }
+
     func testSearchingWaitsForAPauseAndClearingDoesNot() async throws {
         let model = open()
         let all = model.rows, payee = try XCTUnwrap(all.first { !$0.payee.isEmpty }?.payee)

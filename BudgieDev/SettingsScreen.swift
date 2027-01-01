@@ -20,7 +20,7 @@ struct SettingsScreen: View {
             .padding(.top, 12)
             Divider()
             switch tab {
-            case .display: DisplaySettings(model: model)
+            case .display: DisplaySettings()
             case .categories: CategoriesScreen(editor: model.categoryEditor, ledger: model.ledger, ledgerUndo: ledgerUndo)
             case .saves: SavesSettings(model: model)
             }
@@ -53,7 +53,6 @@ private struct DisplaySettings: View {
     @AppStorage(ClockTime.settingName) private var uses24Hours = ClockTime.macUses24Hours
     @StateObject private var typing = DateStyleTyping()
     @StateObject private var typingColors = CategoryPaletteTyping()
-    let model: LedgerModel
 
     var body: some View {
         Form {
@@ -71,8 +70,6 @@ private struct DisplaySettings: View {
         }
         .formStyle(.grouped)
         .font(theme.body)
-        .onChange(of: dates) { model.datesChanged() }
-        .onChange(of: uses24Hours) { model.datesChanged() }
     }
 }
 

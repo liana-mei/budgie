@@ -32,9 +32,12 @@ final class LedgerModel: ObservableObject {
         var isExport: Bool { if case .export = self { true } else { false } }
     }
 
+    /// The saved ledger as the screens show it.
+    @Published private(set) var ledger = Ledger()
     @Published private(set) var groups: [AccountGroup] = []
     @Published private(set) var rows: [RegisterRow] = []
     @Published private(set) var netWorth = Money.zero
+    /// Read from the disk only while something shows it.
     @Published private(set) var backups: [BackupRow] = []
     /// Set when the saved ledger can't be opened. Only restoring a backup is possible then.
     @Published private(set) var openingProblem: StorageError?
@@ -45,6 +48,7 @@ final class LedgerModel: ObservableObject {
             search = ""
             editor.select(nil)
             loadRegister()
+            loadBackups()
         }
     }
     @Published var search = "" {
@@ -74,14 +78,6 @@ final class LedgerModel: ObservableObject {
 
     private var uses24Hours: Bool { UserDefaults.standard.object(forKey: ClockTime.settingName) as? Bool ?? ClockTime.macUses24Hours }
     private var dates: DateStyle { UserDefaults.standard.string(forKey: DateStyle.settingName).flatMap(DateStyle.init) ?? DateStyle() }
-
-    /// The lists built here show dates, so they are built again.
-    func datesChanged() {
-        prepared = nil
-        refresh()
-    }
-
-    var ledger: Ledger { store?.ledger ?? Ledger() }
 
     private let folder: URL
     private let appID: String
@@ -282,19 +278,29 @@ final class LedgerModel: ObservableObject {
         refresh()
     }
 
+    /// Builds again only what the change affects.
     private func refresh() {
+        loadBackups()
+        // Added to any other message, never in place of it.
+        if let problem = store?.backupProblem { notice = [notice, problem.message].compactMap { $0 }.joined(separator: "\n\n") }
+        guard let new = store?.ledger, new != ledger else { return }
+        let old = ledger
+        ledger = new
+        if new.accounts != old.accounts || new.transactions != old.transactions {
+            groups = AccountGroup.all(in: new)
+            netWorth = groups.map(\.total).total()
+        }
+        // A restore can bring back a ledger without the account on screen.
+        if case .account(let id) = screen, new.accounts[id] == nil { screen = .allTransactions } else { loadRegister() }
+        categoryEditor.refresh()
+    }
+
+    /// Only the Saves tab and the recovery screen list them.
+    private func loadBackups() {
+        guard screen == .settings(.saves) || openingProblem != nil else { return }
         backups = LedgerStore.backups(in: folder)
             .map { BackupRow(backup: $0, madeAt: $0.madeAt, dates: dates, uses24Hours: uses24Hours) }
             .sorted { ($0.madeAt ?? .distantPast) > ($1.madeAt ?? .distantPast) }
-        // Added to any other message, never in place of it.
-        if let problem = store?.backupProblem { notice = [notice, problem.message].compactMap { $0 }.joined(separator: "\n\n") }
-        guard let ledger = store?.ledger else { return }
-        groups = AccountGroup.all(in: ledger)
-        netWorth = ledger.netWorth()
-        // A restore can bring back a ledger without the account on screen.
-        if case .account(let id) = screen, ledger.accounts[id] == nil { screen = .allTransactions }
-        loadRegister()
-        categoryEditor.refresh()
     }
 
     // MARK: Register
