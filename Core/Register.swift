@@ -1,5 +1,3 @@
-import Foundation
-
 /// A category in a register row, with the color to show it in.
 public struct RegisterCategory: Identifiable, Hashable, Sendable, Redacted {
     public let id: RecordID<BudgetCategory>
@@ -36,8 +34,8 @@ public struct RegisterRow: Identifiable, Hashable, Sendable, Redacted {
     public let balance: Money?
     /// The bank hasn't settled it, so it isn't in any balance yet.
     public let isPending: Bool
-    /// When it was first imported. Nil if it was typed in.
-    public let importedAt: Date?
+    /// It came from a bank's file. Otherwise it was typed in.
+    public let isImported: Bool
 
     /// One for each category that has a color, without repeats.
     public var colors: [CategoryColor] {
@@ -50,7 +48,7 @@ extension Ledger {
     public func register(for only: RecordID<Account>? = nil) -> [RegisterRow] {
         var rows: [RegisterRow] = []
         var balance = Money.zero
-        let imported = Dictionary(bankRows.values.lazy.filter { !$0.isUndone }.map { ($0.transaction, $0.importedAt) }, uniquingKeysWith: min)
+        let imported = Set(bankRows.values.lazy.filter { !$0.isUndone }.map(\.transaction))
         let places = Dictionary(uniqueKeysWithValues: categoryTree().map { ($0.id, $0) })
         let settled = activeTransactions(for: only)
         for (index, transaction) in (settled + upcomingTransactions(for: only)).enumerated() {
@@ -79,7 +77,7 @@ extension Ledger {
                     amount: amount,
                     balance: only == nil || isPending ? nil : balance,
                     isPending: isPending,
-                    importedAt: imported[transaction.id]))
+                    isImported: imported.contains(transaction.id)))
             }
         }
         return rows.reversed()

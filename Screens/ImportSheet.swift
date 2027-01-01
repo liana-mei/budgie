@@ -83,7 +83,7 @@ struct ImportSheet: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         if let plan = form.plan {
-            line("Date", "Payee", "Outflow", "Inflow", "", isQuiet: true).padding(.bottom, 4)
+            line("Date", "Payee", "Outflow", "Inflow", "", original: "", isQuiet: true).padding(.bottom, 4)
             Divider()
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -92,7 +92,7 @@ struct ImportSheet: View {
                         let amount = entry.amount
                         line(entry.date.map(dates.text) ?? "", entry.text, amount.map { $0 < .zero ? $0.size : "" } ?? "",
                              amount.map { $0 < .zero ? "" : $0.size } ?? "", entry.outcome.title,
-                             isQuiet: entry.outcome == .alreadyImported || entry.outcome == .unreadable)
+                             original: entry.original, isQuiet: entry.outcome == .alreadyImported || entry.outcome == .unreadable)
                             .frame(height: 24)
                         Divider()
                     }
@@ -104,10 +104,10 @@ struct ImportSheet: View {
         }
     }
 
-    private func line(_ date: String, _ text: String, _ out: String, _ into: String, _ outcome: String, isQuiet: Bool) -> some View {
+    private func line(_ date: String, _ text: String, _ out: String, _ into: String, _ outcome: String, original: String, isQuiet: Bool) -> some View {
         HStack(spacing: 12) {
             Text(date).frame(width: Self.dateWidth, alignment: .leading)
-            Text(text).help(text).frame(maxWidth: .infinity, alignment: .leading)
+            Text(text).help(original).frame(maxWidth: .infinity, alignment: .leading)
             Text(out).frame(width: Self.amountWidth, alignment: .trailing)
             Text(into).frame(width: Self.amountWidth, alignment: .trailing)
             Text(outcome).frame(width: Self.outcomeWidth, alignment: .leading)

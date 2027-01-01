@@ -48,7 +48,11 @@ final class RegisterEditor: ObservableObject {
     @Published private(set) var highlighted: Int?
     @Published private(set) var problem: String?
     @Published private(set) var selected: RegisterRow.ID?
-    @Published var newCategory: NewCategory?
+    @Published var newCategory: NewCategory? {
+        didSet { if newCategory != nil { closeSource() } }
+    }
+    /// The transaction whose source is in the side panel. The panel for a new category takes its place.
+    @Published private(set) var shownSource: RecordID<LedgerTransaction>?
 
     /// The account whose register is on screen, or nil for all of them.
     var account: RecordID<Account>?
@@ -161,6 +165,7 @@ final class RegisterEditor: ObservableObject {
     func reset() {
         cancel()
         selected = nil
+        closeSource()
         lastDate = nil
         lastAccount = nil
         isSteppingBack = false
@@ -171,8 +176,17 @@ final class RegisterEditor: ObservableObject {
 
     func select(_ id: RegisterRow.ID?) {
         selected = id
+        // The panel can cover the column that opens it, so it follows the selection.
+        if shownSource != nil { shownSource = id?.transaction }
         if target == nil { move(to: nil) }
     }
+
+    func showSource(of id: RegisterRow.ID) {
+        select(id)
+        if newCategory == nil { shownSource = id.transaction }
+    }
+
+    func closeSource() { shownSource = nil }
 
     func listCommand(_ command: Command, rows: [RegisterRow]) -> Bool {
         guard target == nil else { return false }

@@ -12,13 +12,17 @@ public struct BankRow: Identifiable, Hashable, Sendable, Redacted {
     public let isPending: Bool
     /// The whole row, unchanged.
     public let cells: [String]
+    /// What the import called the payee. If the transaction says something else, you renamed it.
+    public internal(set) var name: String
+    public let file: RecordID<ImportedFile>?
     /// Everything imported together has the same time.
     public let importedAt: Date
     /// The import was undone. The row can be imported again.
     public internal(set) var isUndone: Bool
 
     public init(id: RecordID<BankRow>, account: RecordID<Account>, transaction: RecordID<LedgerTransaction>, date: CalendarDay, payee: String,
-                amount: Money, isPending: Bool, cells: [String], importedAt: Date, isUndone: Bool = false) {
+                amount: Money, isPending: Bool, cells: [String], name: String? = nil, file: RecordID<ImportedFile>? = nil,
+                importedAt: Date, isUndone: Bool = false) {
         self.id = id
         self.account = account
         self.transaction = transaction
@@ -27,6 +31,8 @@ public struct BankRow: Identifiable, Hashable, Sendable, Redacted {
         self.amount = amount
         self.isPending = isPending
         self.cells = cells
+        self.name = name ?? payee
+        self.file = file
         // Rounded, so it is the same after being saved and loaded.
         self.importedAt = Date(timeIntervalSince1970: (importedAt.timeIntervalSince1970 * 1000).rounded() / 1000)
         self.isUndone = isUndone
@@ -53,12 +59,15 @@ public struct BankImport: Sendable, Redacted {
         /// Nil if it can't be read.
         public let date: CalendarDay?
         public let amount: Money?
-        /// The payee, or the whole row if it can't be read.
+        /// What the payee will be called, or the whole row if it can't be read.
         public let text: String
+        /// The same as the bank wrote it.
+        public let original: String
     }
 
     public let account: RecordID<Account>
     public let layout: BankLayout
+    public let source: ImportedFile
     public private(set) var entries: [Entry] = []
     private(set) var rows: [BankRow] = []
     private(set) var added: [LedgerTransaction] = []
@@ -80,11 +89,14 @@ public struct BankImport: Sendable, Redacted {
         return entries.count { $0.outcome == .new && $0.date.map { $0 < opening.date } == true }
     }
 
-    /// `makeID` turns what a row says into an ID nobody can work back from.
-    public init(_ file: BankFile, _ layout: BankLayout, into account: RecordID<Account>, of ledger: Ledger, at now: Date,
-                makeID: (String) -> UUID) throws(LedgerError) {
+    /// `names` only saves making them again. `makeID` turns what a row says into an ID nobody can work back from.
+    public init(_ file: BankFile, _ layout: BankLayout, named name: String = "", into account: RecordID<Account>, of ledger: Ledger,
+                names: PayeeNames? = nil, at now: Date, makeID: (String) -> UUID) throws(LedgerError) {
         self.account = account
         self.layout = layout
+        // The same name and headings are one record, on every device. When each row came in is kept with the row.
+        source = ImportedFile(id: .init(makeID((["file", name] + file.headings).joined(separator: "\n"))), name: name, headings: file.headings)
+        let names = names ?? PayeeNames(ledger)
 
         // Two real purchases can look exactly alike, so the second one in a file counts as number 2. Another file with
         // both has the same two numbers, and both are recognised.
@@ -121,32 +133,36 @@ public struct BankImport: Sendable, Redacted {
 
         var outcomes = Dictionary(uniqueKeysWithValues: read.map { ($0.row, Outcome.alreadyImported) })
         for row in fresh {
-            var transaction = RecordID<LedgerTransaction>(row.id.uuid)
+            var transaction = RecordID<LedgerTransaction>(row.id.uuid), name = names.name(for: row.payee)
             if let match = settling[row.id.uuid].flatMap({ ledger.bankRows[.init($0)] }), let before = ledger.transactions[match.transaction] {
                 transaction = before.id
                 // Your own changes stay.
                 var after = before
                 if before.date == match.date { after.date = row.date }
-                if before.payee == match.payee { after.payee = row.payee }
+                // The earlier name stays on record if you changed it, so it still counts as your change.
+                if before.payee == match.name { after.payee = name } else { name = match.name }
                 settled.append((before, after))
                 outcomes[row.row] = .settles
             } else if let match = covering[row.id.uuid].flatMap({ ledger.bankRows[.init($0)] }) {
                 // Kept with the transaction it became, so it is recognised from now on.
                 transaction = match.transaction
+                name = match.name
             } else {
-                added.append(try LedgerTransaction(id: transaction, date: row.date, payee: row.payee, account: account,
+                added.append(try LedgerTransaction(id: transaction, date: row.date, payee: name, account: account,
                                                    splits: [Split(BudgetCategory.uncategorized.id, -row.amount)]))
                 outcomes[row.row] = row.isPending ? .pending : .new
             }
             rows.append(BankRow(id: row.id, account: account, transaction: transaction, date: row.date, payee: row.payee,
-                                amount: row.amount, isPending: row.isPending, cells: file.rows[row.row], importedAt: now))
+                                amount: row.amount, isPending: row.isPending, cells: file.rows[row.row],
+                                name: name, file: source.id, importedAt: now))
         }
 
         let readable = Dictionary(uniqueKeysWithValues: read.map { ($0.row, $0) })
         entries = file.rows.indices.map { index in
             let row = readable[index]
+            let original = row?.payee ?? file.rows[index].filter { !$0.isEmpty }.joined(separator: " · ")
             return Entry(id: index, outcome: outcomes[index] ?? .unreadable, date: row?.date, amount: row?.amount,
-                         text: row?.payee ?? file.rows[index].filter { !$0.isEmpty }.joined(separator: " · "))
+                         text: row == nil ? original : names.name(for: original), original: original)
         }
     }
 

@@ -97,4 +97,30 @@ final class RegisterColumnWidthsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(total(widths), total(start) - 0.01)
         XCTAssertLessThan(total(widths), 20_000)
     }
+
+    func testEveryChoiceOfColumnsFillsTheWindow() {
+        for showsAccount in [true, false] {
+            let choices = ColumnChoices.choices(showsAccount: showsAccount)
+            for bits in 0..<(1 << choices.count) {
+                let hidden = Set(choices.enumerated().filter { bits & (1 << $0.offset) != 0 }.map(\.element))
+                for style in AmountColumns.allCases {
+                    let widths = RegisterColumnWidths(width: 1_000, showsAccount: showsAccount, columns: style, hidden: hidden)
+                    XCTAssertEqual(total(widths), 1_000, accuracy: 0.01)
+                    XCTAssertEqual(widths.columns.first, .date)
+                    for column in choices { XCTAssertEqual(widths.shows(column), !hidden.contains(column)) }
+                }
+            }
+        }
+    }
+
+    func testColumnChoicesAreRememberedForEachKind() throws {
+        var choices = ColumnChoices()
+        XCTAssertEqual(choices[showsAccount: false], [.source], "Extra until you ask for it")
+        choices[showsAccount: false] = [.memo]
+        XCTAssertEqual(choices[showsAccount: true], [.source])
+        XCTAssertEqual(try XCTUnwrap(ColumnChoices(rawValue: choices.rawValue)), choices)
+        XCTAssertNil(ColumnChoices(rawValue: "not columns"))
+        // The date and amounts can't be hidden, even by damage.
+        XCTAssertEqual(try XCTUnwrap(ColumnChoices(rawValue: #"{"account":["date","outflow","memo","other"]}"#))[showsAccount: false], [.memo])
+    }
 }

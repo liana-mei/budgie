@@ -18,9 +18,7 @@ final class LedgerModel: ObservableObject {
         /// Such as "2001-12-31 at 4:52 PM", with the date and time as chosen in Settings.
         var when: String {
             guard let madeAt else { return CalendarDay(backup.day).map(dates.text) ?? backup.day }
-            let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: madeAt)
-            guard let day = CalendarDay(year: parts.year ?? 0, month: parts.month ?? 0, day: parts.day ?? 0) else { return backup.day }
-            return "\(dates.text(day)) at \(ClockTime.text(madeAt, uses24Hours: uses24Hours))"
+            return ClockTime.moment(madeAt, dates: dates, uses24Hours: uses24Hours)
         }
     }
 
@@ -60,6 +58,7 @@ final class LedgerModel: ObservableObject {
             endArrival()
             search = ""
             editor.select(nil)
+            editor.closeSource()
             loadRegister()
             loadBackups()
         }
@@ -238,6 +237,16 @@ final class LedgerModel: ObservableObject {
         // A search could hide them.
         search = ""
         show(Arrival(added: new.addedIDs, settled: new.settledIDs, isWaiting: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
+    }
+
+    /// Gives payees imported earlier the names a new import would.
+    func cleanUpPayees() {
+        guard !isAsking, editor.leave() else { return }
+        let cleanup = PayeeCleanup(ledger), count = cleanup.count
+        guard count > 0 else { return notice = "There are no imported payees to clean up." }
+        do { try save { try $0.apply(cleanup) } } catch { return notice = RegisterEditor.message(error) }
+        editor.canUndo(LedgerStep(name: "Clean Up Payees") { try $0.undo(cleanup) } redo: { try $0.apply(cleanup) })
+        notice = count == 1 ? "1 payee was cleaned up." : "\(count) payees were cleaned up."
     }
 
     /// Once the import window has closed, the new rows slide in. They stay marked for a moment, then fade to normal.

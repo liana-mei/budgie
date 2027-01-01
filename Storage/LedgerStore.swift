@@ -132,6 +132,7 @@ public final class LedgerStore {
               ledger.categories.keys.allSatisfy({ new.categories[$0] != nil }),
               ledger.transactions.keys.allSatisfy({ new.transactions[$0] != nil }),
               ledger.bankRows.keys.allSatisfy({ new.bankRows[$0] != nil }),
+              ledger.importedFiles.keys.allSatisfy({ new.importedFiles[$0] != nil }),
               ledger.importKey == nil || ledger.importKey == new.importKey else { throw StorageError.cannotSave }
         guard new != ledger else { return }
         let isFirst = ledger == Ledger()

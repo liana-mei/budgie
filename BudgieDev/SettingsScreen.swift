@@ -51,7 +51,6 @@ private struct DisplaySettings: View {
     @AppStorage(DateStyle.settingName) private var dates = DateStyle()
     @AppStorage(CategoryPalette.settingName) private var palette = CategoryPalette()
     @AppStorage(ClockTime.settingName) private var uses24Hours = ClockTime.macUses24Hours
-    @AppStorage(RegisterColumn.importedSetting) private var showsImported = false
     @StateObject private var typing = DateStyleTyping()
     @StateObject private var typingColors = CategoryPaletteTyping()
 
@@ -66,7 +65,6 @@ private struct DisplaySettings: View {
                 }
                 CategoryPaletteRow(typing: typingColors, palette: $palette)
                 DateStyleRow(typing: typing, dates: $dates, today: .today())
-                Toggle("Imported column", isOn: $showsImported).toggleStyle(.switch)
                 Toggle("24-hour time", isOn: $uses24Hours).toggleStyle(.switch)
             }
         }

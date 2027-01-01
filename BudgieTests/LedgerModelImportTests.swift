@@ -161,11 +161,40 @@ final class LedgerModelImportTests: XCTestCase {
         XCTAssertNotEqual(ids.make("Fake Shop"), BankRowID(nil).make("Fake Shop"))
     }
 
-    func testTheImportedColumnIsExtra() {
-        let usual = RegisterColumnWidths(width: 1_100, showsAccount: false, columns: .outAndIn)
-        let wide = RegisterColumnWidths(width: 1_100, showsAccount: false, columns: .outAndIn, showsImported: true)
-        XCTAssertFalse(usual.columns.contains(.imported))
-        XCTAssertEqual(wide.columns, usual.columns + [.imported])
-        XCTAssertEqual(wide.total, 1_100, accuracy: 0.01)
+    func testTheFileNameAndHeadingsAreSaved() throws {
+        do {
+            let model = open()
+            model.go(to: .account(try account("Fake Card", model)))
+            try choose(2, model)
+            save(model)
+        }
+        let model = open()
+        model.go(to: .account(try account("Fake Card", model)))
+        let row = try XCTUnwrap(model.rows.first { $0.payee == "Fake Cup" }, "Cleaned")
+        let record = try XCTUnwrap(model.ledger.source(of: row.id.transaction)?.records.first)
+        XCTAssertEqual(record.file?.name, "Fake Card 1.csv")
+        XCTAssertEqual(record.cells.map(\.title), ["Status", "Transaction Date", "Description", "Debit", "Credit"])
+        XCTAssertEqual(record.row.payee, "SQ *Fake Cup 0423")
+        XCTAssertEqual(record.row.name, "Fake Cup")
+
+        model.editor.showSource(of: row.id)
+        XCTAssertEqual(model.editor.shownSource, row.id.transaction)
+        let other = try XCTUnwrap(model.rows.first { $0.payee == "Fake Hotel" })
+        model.editor.select(other.id)
+        XCTAssertEqual(model.editor.shownSource, other.id.transaction, "It follows the selection")
+        model.editor.closeSource()
+        model.editor.select(row.id)
+        XCTAssertNil(model.editor.shownSource, "Selecting alone doesn't open it")
+        model.editor.showSource(of: row.id)
+        model.go(to: .allTransactions)
+        XCTAssertNil(model.editor.shownSource)
+    }
+
+    func testCleaningUpWithNothingToClean() throws {
+        let model = open(), before = model.ledger
+        model.cleanUpPayees()
+        XCTAssertEqual(model.notice, "There are no imported payees to clean up.")
+        XCTAssertTrue(model.ledger == before)
+        XCTAssertFalse(undo.canUndo)
     }
 }

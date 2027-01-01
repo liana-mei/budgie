@@ -12,9 +12,9 @@ Update this file in the same pull request as the work. The spec says what each s
 - [x] Phase 1.4c: categories: nesting, order, colors, Settings page
 - [x] Phase 1.4d, first part: encrypted ledger and backups, recovery code
 - [ ] Phase 1.4d, second part: export reminder, starting over (put off, see "For later")
-- [x] Phase 1.5a: reading bank files, column mapping, duplicates, pending transactions
+- [x] Phase 1.5a: reading bank files, column mapping, duplicates, pending transactions, payee cleanup, Source column and panel, choosing columns
 - [ ] Phase 1.5b: review queue, matching typed transactions and transfers
-- [ ] Phase 1.5c: payee cleanup, category suggestions
+- [ ] Phase 1.5c: category suggestions
 - [ ] Phase 1.6: reconciliation, scheduled transactions
 
 ## Notes for the next session
@@ -40,6 +40,9 @@ Update this file in the same pull request as the work. The spec says what each s
 - The Screens folder is shared code, but only Budgie Dev uses it so far. Its `LedgerModel` does the saving, searching, restoring and exporting. The main window and Settings screen are still in BudgieDev. Budgie doesn't link Core or Storage yet. It will once it has something to show.
 - To try importing, save the made-up bank files from the Saves tab in Budgie Dev's Settings, then import them in order.
 - Whether a transaction is pending, and when it was imported, comes from its bank rows. Neither is stored with the transaction itself.
+- Each bank row keeps the name the import gave its payee. If the transaction has a different one, you renamed it, and later imports learn from that.
+- File names have been kept since version 5 of the database. Earlier imports say the name wasn't recorded.
+- Payee cleanup works from a fixed list of prefixes in `Core/PayeeNames.swift`. It leaves cities and states in the name, and capitalizes names such as McFake as Mcfake.
 - Until 1.5b, importing a transaction you also typed adds a second one, and a transfer between two imported accounts shows as two uncategorized transactions.
 - For 1.5b: a pending transaction whose amount or name changed too much stays upcoming beside its final version, until it is deleted or can be matched. One the bank dropped stays too. The review mark needs a new column. Everything imported before then should count as not reviewed.
 - Files with one amount column and a separate column that says debit or credit can't be read correctly yet. Every amount looks like money in.

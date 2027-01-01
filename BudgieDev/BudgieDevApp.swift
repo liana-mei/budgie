@@ -24,6 +24,8 @@ struct BudgieDevApp: App {
                 Button("Import Bank File…") { model.chooseBankFile() }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
                     .disabled(model.openingProblem != nil || model.isAsking)
+                Button("Clean Up Imported Payees") { model.cleanUpPayees() }
+                    .disabled(model.openingProblem != nil || model.isAsking)
             }
             // Settings is a screen in the main window, not a window of its own.
             CommandGroup(replacing: .appSettings) {

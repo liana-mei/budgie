@@ -62,9 +62,19 @@ enum Schema {
             value TEXT NOT NULL
         ) STRICT;
         """,
+        // `name` is what the import called the payee. Rows from before this kept the bank's own text.
+        """
+        CREATE TABLE importedFiles (
+            id TEXT PRIMARY KEY NOT NULL,
+            name TEXT NOT NULL,
+            headings TEXT NOT NULL
+        ) STRICT;
+        ALTER TABLE bankRows ADD COLUMN file TEXT;
+        ALTER TABLE bankRows ADD COLUMN name TEXT;
+        """,
     ]
 
-    private static let tables = ["accounts", "categories", "transactions", "bankRows", "bankLayouts", "secrets"]
+    private static let tables = ["accounts", "categories", "transactions", "bankRows", "importedFiles", "bankLayouts", "secrets"]
     /// The secret's name in the database.
     private static let importKey = "importKey"
 
@@ -126,14 +136,19 @@ enum Schema {
                 .text(try encode(entry.lines)), .flag(entry.isDeleted), try milliseconds(entry.enteredAt),
             ])
         }
+        for file in new.importedFiles.values where old.importedFiles[file.id] != file {
+            try database.rows("INSERT OR REPLACE INTO importedFiles (id, name, headings) VALUES (?, ?, ?)", [
+                .text(file.id.uuid.uuidString), .text(file.name), .text(try json(file.headings)),
+            ])
+        }
         for row in new.bankRows.values where old.bankRows[row.id] != row {
             try database.rows("""
-                INSERT OR REPLACE INTO bankRows (id, account, entry, date, payee, cents, isPending, contents, importedAt, isUndone)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT OR REPLACE INTO bankRows (id, account, entry, date, payee, cents, isPending, contents, importedAt, isUndone, file, name)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, [
                 .text(row.id.uuid.uuidString), .text(row.account.uuid.uuidString), .text(row.transaction.uuid.uuidString), .text(row.date.text),
                 .text(row.payee), .integer(row.amount.cents), .flag(row.isPending), .text(try json(row.cells)), try milliseconds(row.importedAt),
-                .flag(row.isUndone),
+                .flag(row.isUndone), row.file.map { .text($0.uuid.uuidString) } ?? .null, .text(row.name),
             ])
         }
         for (account, layout) in new.bankLayouts where old.bankLayouts[account] != layout {
@@ -179,14 +194,21 @@ enum Schema {
                                                           lines: decode(lines), enteredAt: enteredAt, isDeleted: isDeleted))
             } catch { throw .damaged }
         }
+        var files: [ImportedFile] = []
+        for row in try database.rows("SELECT id, name, headings FROM importedFiles") {
+            guard let id = row[0].uuid, let name = row[1].text, let headings = row[2].text else { throw .damaged }
+            files.append(ImportedFile(id: .init(id), name: name, headings: try read([String].self, headings)))
+        }
         var bankRows: [BankRow] = []
-        for row in try database.rows("SELECT id, account, entry, date, payee, cents, isPending, contents, importedAt, isUndone FROM bankRows") {
+        for row in try database.rows("SELECT id, account, entry, date, payee, cents, isPending, contents, importedAt, isUndone, file, name FROM bankRows") {
             guard let id = row[0].uuid, let account = row[1].uuid, let entry = row[2].uuid, let date = row[3].text.flatMap({ CalendarDay($0) }),
                   let payee = row[4].text, let cents = row[5].integer, let isPending = row[6].flag, let contents = row[7].text,
                   let importedAt = row[8].integer, let isUndone = row[9].flag else { throw .damaged }
+            let file = row[10].uuid, name = row[11].text
+            guard file != nil || row[10] == .null, name != nil || row[11] == .null else { throw .damaged }
             bankRows.append(BankRow(id: .init(id), account: .init(account), transaction: .init(entry), date: date, payee: payee,
                                     amount: Money(cents: cents), isPending: isPending, cells: try read([String].self, contents),
-                                    importedAt: Date(timeIntervalSince1970: Double(importedAt) / 1000), isUndone: isUndone))
+                                    name: name, file: file.map { .init($0) }, importedAt: Date(timeIntervalSince1970: Double(importedAt) / 1000), isUndone: isUndone))
         }
         var layouts: [RecordID<Account>: BankLayout] = [:]
         for row in try database.rows("SELECT id, layout FROM bankLayouts") {
@@ -202,7 +224,7 @@ enum Schema {
         guard key != nil || bankRows.isEmpty else { throw .damaged }
         do {
             return try Ledger(accounts: accounts, categories: categories, transactions: transactions, bankRows: bankRows,
-                              bankLayouts: layouts, importKey: key)
+                              importedFiles: files, bankLayouts: layouts, importKey: key)
         } catch { throw .damaged }
     }
 

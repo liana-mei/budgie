@@ -49,7 +49,7 @@ final class BankImportTests: XCTestCase {
         let rows = ledger.register(for: card.id)
         XCTAssertEqual(rows.map(\.payee), ["Fake Shop", "Fake Coffee"])
         XCTAssertEqual(rows.map(\.detail), ["Uncategorized", "Uncategorized"])
-        XCTAssertEqual(rows.map(\.importedAt), [now, now])
+        XCTAssertEqual(rows.map(\.isImported), [true, true])
         XCTAssertTrue(ledger.transactions.values.allSatisfy { $0.enteredAt == nil })
         XCTAssertEqual(ledger.importKey, key)
     }
@@ -288,12 +288,14 @@ final class BankImportTests: XCTestCase {
 
     func testALedgerWithBankRowsIsCheckedWhenLoaded() throws {
         try add([coffee])
-        func load(_ accounts: [Account], _ transactions: [LedgerTransaction]) throws -> Ledger {
+        func load(_ accounts: [Account], _ transactions: [LedgerTransaction], files: [ImportedFile]) throws -> Ledger {
             try Ledger(accounts: accounts, categories: [food], transactions: transactions, bankRows: Array(ledger.bankRows.values),
-                       bankLayouts: ledger.bankLayouts, importKey: key)
+                       importedFiles: files, bankLayouts: ledger.bankLayouts, importKey: key)
         }
-        XCTAssertTrue(try load([card, checking], Array(ledger.transactions.values)) == ledger)
-        XCTAssertThrowsError(try load([card, checking], []))
-        XCTAssertThrowsError(try load([checking], []))
+        let entries = Array(ledger.transactions.values), files = Array(ledger.importedFiles.values)
+        XCTAssertTrue(try load([card, checking], entries, files: files) == ledger)
+        XCTAssertThrowsError(try load([card, checking], [], files: files))
+        XCTAssertThrowsError(try load([checking], [], files: files))
+        XCTAssertThrowsError(try load([card, checking], entries, files: []))
     }
 }

@@ -8,6 +8,7 @@ public struct Ledger: Equatable, Sendable, Redacted {
     public private(set) var transactions: [RecordID<LedgerTransaction>: LedgerTransaction] = [:]
     /// What banks' files said. Kept after an import is undone or a transaction is deleted.
     public private(set) var bankRows: [RecordID<BankRow>: BankRow] = [:]
+    public private(set) var importedFiles: [RecordID<ImportedFile>: ImportedFile] = [:]
     /// How each account's bank lays out its files.
     public private(set) var bankLayouts: [RecordID<Account>: BankLayout] = [:]
     /// The secret behind the IDs of bank rows. It never changes once set, or old rows wouldn't be recognised.
@@ -19,7 +20,7 @@ public struct Ledger: Equatable, Sendable, Redacted {
 
     /// Rebuilds a saved ledger, checking every rule again. Built-in categories are added, not passed in.
     public init(accounts: [Account], categories: [BudgetCategory], transactions: [LedgerTransaction], bankRows: [BankRow] = [],
-                bankLayouts: [RecordID<Account>: BankLayout] = [:], importKey: Data? = nil) throws(LedgerError) {
+                importedFiles: [ImportedFile] = [], bankLayouts: [RecordID<Account>: BankLayout] = [:], importKey: Data? = nil) throws(LedgerError) {
         self.init()
         for account in accounts { try add(account) }
         // All of them first, because one can be listed before the category it is inside.
@@ -34,10 +35,15 @@ public struct Ledger: Equatable, Sendable, Redacted {
             try check(transaction, replacing: transaction)
             self.transactions[transaction.id] = transaction
         }
+        for file in importedFiles {
+            guard self.importedFiles[file.id] == nil else { throw .idAlreadyUsed }
+            self.importedFiles[file.id] = file
+        }
         for row in bankRows {
             guard self.bankRows[row.id] == nil else { throw .idAlreadyUsed }
             guard self.accounts[row.account] != nil else { throw .unknownAccount }
             guard self.transactions[row.transaction] != nil else { throw .unknownTransaction }
+            guard row.file.map({ self.importedFiles[$0] != nil }) ?? true else { throw .unknownFile }
             self.bankRows[row.id] = row
         }
         guard bankLayouts.keys.allSatisfy({ self.accounts[$0] != nil }) else { throw .unknownAccount }
@@ -186,6 +192,7 @@ public struct Ledger: Equatable, Sendable, Redacted {
         var ledger = self
         ledger.importKey = key
         ledger.bankLayouts[new.account] = new.layout
+        ledger.importedFiles[new.source.id] = new.source
         for row in new.rows {
             guard bankRows[row.id]?.isUndone ?? true else { throw .idAlreadyUsed }
             ledger.bankRows[row.id] = row
@@ -209,6 +216,21 @@ public struct Ledger: Equatable, Sendable, Redacted {
         for row in old.rows { ledger.bankRows[row.id]?.isUndone = true }
         for transaction in old.added { try ledger.setDeleted(true, transaction.id) }
         for (before, _) in old.settled { try ledger.restore(before) }
+        self = ledger
+    }
+
+    public mutating func apply(_ cleanup: PayeeCleanup) throws(LedgerError) {
+        try replace(cleanup.transactions.map(\.after), cleanup.rows.map(\.after))
+    }
+
+    public mutating func undo(_ cleanup: PayeeCleanup) throws(LedgerError) {
+        try replace(cleanup.transactions.map(\.before), cleanup.rows.map(\.before))
+    }
+
+    private mutating func replace(_ transactions: [LedgerTransaction], _ rows: [BankRow]) throws(LedgerError) {
+        var ledger = self
+        for transaction in transactions { try ledger.restore(transaction) }
+        for row in rows { ledger.bankRows[row.id] = row }
         self = ledger
     }
 

@@ -10,6 +10,7 @@ struct ImportForm: Identifiable, Redacted {
     let ids: BankRowID
     private let ledger: Ledger
     private let now: Date
+    private let names: PayeeNames
 
     var account: RecordID<Account>? {
         didSet {
@@ -34,6 +35,7 @@ struct ImportForm: Identifiable, Redacted {
         self.name = name
         self.ledger = ledger
         self.now = now
+        names = PayeeNames(ledger)
         ids = BankRowID(ledger.importKey)
         let known = ledger.bankLayouts.filter { $0.value.fits(file) && ledger.accounts[$0.key]?.isArchived == false }.map(\.key)
         account = current.flatMap { ledger.accounts[$0]?.isArchived == false ? $0 : nil } ?? (known.count == 1 ? known[0] : nil)
@@ -54,7 +56,7 @@ struct ImportForm: Identifiable, Redacted {
         }
         plan = nil
         guard let account else { return }
-        do { plan = try BankImport(file, layout, into: account, of: ledger, at: now, makeID: ids.make) } catch { problem = error.message }
+        do { plan = try BankImport(file, layout, named: name, into: account, of: ledger, names: names, at: now, makeID: ids.make) } catch { problem = error.message }
         countBeforeOpening = plan?.countBeforeOpening(in: ledger) ?? 0
     }
 

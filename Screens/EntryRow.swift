@@ -22,20 +22,18 @@ struct EntryRow: View {
             }
             HStack(spacing: RegisterColumnWidths.gap) {
                 field(.date, widths[.date])
-                if editor.showsAccount { field(.account, widths[.account]) }
-                field(.payee, widths[.payee])
-                field(.category, widths[.category])
-                field(.memo, widths[.memo])
+                ForEach(Self.words.filter { widths.shows($0.column) }, id: \.column) { field($0.place, widths[$0.column]) }
                 if columns == .signed {
                     field(.signed, widths[.signed], isTrailing: true)
                 } else {
                     field(.outflow, widths[.outflow], isTrailing: true)
                     field(.inflow, widths[.inflow], isTrailing: true)
                 }
-                if !editor.showsAccount { Spacer().frame(width: widths[.balance]) }
+                if widths.shows(.balance) { Spacer().frame(width: widths[.balance]) }
             }
+            if !hidden.isEmpty { hiddenBoxes }
             if editor.draft?.needsTransferCategory(in: ledger) == true {
-                line("Category") { field(.transferCategory, widths[.category]) }
+                line("Category") { field(.transferCategory, categoryWidth) }
             }
             if editor.draft?.choice == .split { splits }
             footer
@@ -45,6 +43,31 @@ struct EntryRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.selection)
     }
+
+    private static let words: [(column: RegisterColumn, place: EntryPlace)] = [(.account, .account), (.payee, .payee), (.category, .category), (.memo, .memo)]
+
+    /// A hidden column's box still has to be filled in, so it goes on a line of its own.
+    private var hidden: [(column: RegisterColumn, place: EntryPlace)] {
+        Self.words.filter { !widths.shows($0.column) && ($0.column != .account || editor.showsAccount) }
+    }
+
+    private var hiddenBoxes: some View {
+        let gap = RegisterColumnWidths.gap
+        let share = (visible - RegisterColumnWidths.margin * 2 + gap) / CGFloat(hidden.count) - gap
+        return HStack(spacing: gap) {
+            ForEach(hidden, id: \.column) { box in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(box.column.title).font(theme.ledger).foregroundStyle(theme.quiet)
+                    field(box.place, min(share, 320))
+                }
+            }
+        }
+        .offset(x: scrolled.x)
+    }
+
+    private var categoryWidth: CGFloat { widths.shows(.category) ? widths[.category] : 200 }
+    /// Under the memo, beside each split's category.
+    private var removeWidth: CGFloat { widths.shows(.memo) ? widths[.memo] : 20 }
 
     /// Lines up under the category column.
     private func line(_ label: String, @ViewBuilder _ content: () -> some View) -> some View {
@@ -59,18 +82,20 @@ struct EntryRow: View {
     }
 
     private var indent: CGFloat {
-        widths[.date] + widths[.payee] + RegisterColumnWidths.gap + (editor.showsAccount ? widths[.account] + RegisterColumnWidths.gap : 0)
+        // The amounts of a split stay under the amounts above it.
+        let words = widths.columns.prefix { !$0.isMoney }.map { widths[$0] + RegisterColumnWidths.gap }.reduce(0, +)
+        return max(60, words - categoryWidth - removeWidth - RegisterColumnWidths.gap * 3)
     }
 
     @ViewBuilder private var splits: some View {
         ForEach(editor.draft?.parts ?? []) { part in
             line("Split") {
-                field(.part(part.id, .category), widths[.category])
+                field(.part(part.id, .category), categoryWidth)
                 Button("Remove This Line", systemImage: "minus.circle") { editor.removePart(part.id) }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.plain)
                     .foregroundStyle(theme.quiet)
-                    .frame(width: widths[.memo], alignment: .leading)
+                    .frame(width: removeWidth, alignment: .leading)
                 if columns == .signed {
                     field(.part(part.id, .signed), widths[.signed], isTrailing: true)
                 } else {

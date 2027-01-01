@@ -36,7 +36,7 @@ struct RegisterScreen: View {
     @AppStorage(AmountColumns.settingName) private var columns = AmountColumns.outAndIn
     @AppStorage(DateStyle.settingName) private var dates = DateStyle()
     @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
-    @AppStorage(RegisterColumn.importedSetting) private var showsImported = false
+    @AppStorage(ColumnChoices.settingName) private var choices = ColumnChoices()
     @AppStorage(ColumnChanges.settingName) private var columnChanges = ColumnChanges()
     @StateObject private var scrolled = SidewaysScroll()
     @ObservedObject var editor: RegisterEditor
@@ -63,6 +63,9 @@ struct RegisterScreen: View {
                 Divider()
                 NewCategoryPanel(form: Binding { editor.newCategory?.form ?? CategoryForm() } set: { editor.newCategory?.form = $0 }, ledger: ledger,
                                  ledgerUndo: nil, add: editor.addCategory, cancel: editor.closeNewCategory)
+            } else if let source {
+                Divider()
+                SourcePanel(source: source, close: editor.closeSource)
             }
         }
         .background(theme.page)
@@ -73,6 +76,8 @@ struct RegisterScreen: View {
         .onAppear { editor.undoManager = undoManager }
         .onChange(of: undoManager) { editor.undoManager = undoManager }
     }
+
+    private var source: TransactionSource? { editor.shownSource.flatMap(ledger.source) }
 
     private var register: some View {
         VStack(spacing: 0) {
@@ -85,12 +90,13 @@ struct RegisterScreen: View {
             .padding()
             GeometryReader { space in
                 // The columns keep their widths beside the panel, so nothing jumps or gets cut short.
-                let widths = RegisterColumnWidths(width: space.size.width + (editor.newCategory == nil ? 0 : NewCategoryPanel.width),
-                                                  showsAccount: balance == nil, columns: columns, showsImported: showsImported,
+                let widths = RegisterColumnWidths(width: space.size.width + (editor.newCategory == nil && source == nil ? 0 : NewCategoryPanel.width),
+                                                  showsAccount: balance == nil, columns: columns, hidden: choices[showsAccount: balance == nil],
                                                   dateWidth: theme.ledgerWidth(dates.longest),
                                                   amountWidths: longest.widths(theme), changes: columnChanges)
                 VStack(spacing: 0) {
-                    RegisterHeadings(widths: widths, visible: space.size.width, scrolled: scrolled, changes: $columnChanges)
+                    RegisterHeadings(widths: widths, visible: space.size.width, scrolled: scrolled, showsAccount: balance == nil,
+                                     choices: $choices, changes: $columnChanges)
                     Divider()
                     GeometryReader { list(widths, $0.size) }
                 }
@@ -166,23 +172,31 @@ struct RegisterScreen: View {
         let isMarked = row.id == editor.selected || arrival?.marks(row) == true
         return HStack(spacing: RegisterColumnWidths.gap) {
             cell(dates.text(row.date), widths[.date])
-            if balance == nil { cell(row.account, widths[.account]) }
-            payee(row, widths[.payee])
-            category(row, widths[.category])
-                .contentShape(.rect)
-                .onTapGesture(count: 2) { editor.beginEditing(row.id, at: .category) }
-            cell(row.memo, widths[.memo])
+            if widths.shows(.account) { cell(row.account, widths[.account]) }
+            if widths.shows(.payee) { payee(row, widths[.payee]) }
+            if widths.shows(.category) {
+                category(row, widths[.category])
+                    .contentShape(.rect)
+                    .onTapGesture(count: 2) { editor.beginEditing(row.id, at: .category) }
+            }
+            if widths.shows(.memo) { cell(row.memo, widths[.memo]) }
             if columns == .signed {
                 amount(row.amount.dollars, row, widths[.signed])
             } else {
                 amount(row.amount < .zero ? row.amount.size : "", row, widths[.outflow])
                 amount(row.amount < .zero ? "" : row.amount.size, row, widths[.inflow])
             }
-            if balance != nil {
+            if widths.shows(.balance) {
                 Group { if let balance = row.balance { BalanceText(money: balance) } else { plain("") } }
                     .frame(width: widths[.balance], alignment: .trailing)
             }
-            if showsImported { cell(row.importedAt.map { dates.text(.today($0)) } ?? "", widths[.imported]) }
+            if widths.shows(.source) {
+                Button { editor.showSource(of: row.id) } label: {
+                    Text(row.isImported ? "Imported" : "Typed").font(theme.ledger).foregroundStyle(theme.accent).lineLimit(1).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .frame(width: widths[.source], alignment: .leading)
+            }
         }
         .padding(.horizontal, RegisterColumnWidths.margin)
         .frame(height: 26)
@@ -199,11 +213,13 @@ struct RegisterScreen: View {
         .simultaneousGesture(TapGesture().onEnded { editor.select(row.id) })
         .contextMenu {
             Button("Edit") { editor.beginEditing(row.id) }
+            Button("Show Source") { editor.showSource(of: row.id) }
             Button("Delete") { editor.delete(row.id) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(row.id == editor.selected ? .isSelected : [])
         .accessibilityAction(named: "Edit") { editor.beginEditing(row.id) }
+        .accessibilityAction(named: "Show Source") { editor.showSource(of: row.id) }
         .accessibilityAction(named: "Delete") { editor.delete(row.id) }
     }
 
@@ -266,6 +282,8 @@ private struct RegisterHeadings: View {
     let widths: RegisterColumnWidths
     let visible: CGFloat
     @ObservedObject var scrolled: SidewaysScroll
+    let showsAccount: Bool
+    @Binding var choices: ColumnChoices
     @Binding var changes: ColumnChanges
 
     var body: some View {
@@ -289,6 +307,38 @@ private struct RegisterHeadings: View {
         .offset(x: -scrolled.x)
         .frame(width: visible, alignment: .leading)
         .clipped()
+        .contentShape(.rect)
+        .contextMenu { toggles }
+        .overlay(alignment: .topTrailing) {
+            // In the margin, so it covers no heading until the register is scrolled.
+            Menu { toggles } label: {
+                Image(systemName: "slider.horizontal.3").foregroundStyle(theme.quiet)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .background(theme.page)
+            .help("Choose columns")
+            .accessibilityLabel("Choose columns")
+        }
+    }
+
+    private var toggles: some View {
+        ForEach(ColumnChoices.choices(showsAccount: showsAccount), id: \.self) { column in
+            Toggle(column.title, isOn: Binding { widths.shows(column) } set: { show(column, $0) })
+        }
+    }
+
+    /// The other columns keep the widths they were dragged to.
+    private func show(_ column: RegisterColumn, _ isShown: Bool) {
+        let old = changes[widths.columns]
+        var hidden = choices[showsAccount: showsAccount]
+        if isShown { hidden.remove(column) } else { hidden.insert(column) }
+        choices[showsAccount: showsAccount] = hidden
+        let new = widths.columns.contains(.signed) ? AmountColumns.signed : .outAndIn
+        let columns = RegisterColumnWidths(width: visible, showsAccount: showsAccount, columns: new, hidden: hidden).columns
+        changes[columns] = old.filter { columns.contains($0.key) }
     }
 
     private func edge(of column: RegisterColumn) -> CGFloat {

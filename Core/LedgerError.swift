@@ -12,6 +12,7 @@ public enum LedgerError: Error, Hashable, CaseIterable, Sendable {
     case unknownAccount
     case unknownCategory
     case unknownTransaction
+    case unknownFile
     case archivedAccount
     case archivedCategory
     case idAlreadyUsed
@@ -32,6 +33,7 @@ public enum LedgerError: Error, Hashable, CaseIterable, Sendable {
         case .unknownAccount: "The account doesn't exist."
         case .unknownCategory: "The category doesn't exist."
         case .unknownTransaction: "The transaction doesn't exist."
+        case .unknownFile: "The imported file isn't on record."
         case .archivedAccount: "The account is archived."
         case .archivedCategory: "The category is archived."
         case .idAlreadyUsed: "That record already exists."
