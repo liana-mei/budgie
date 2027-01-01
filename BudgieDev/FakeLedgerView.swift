@@ -69,19 +69,31 @@ struct FakeLedgerView: View {
                 if case .settings(let tab) = model.screen {
                     SettingsScreen(model: model, tab: tab, ledgerUndo: undoManager)
                         .onAppear { model.editor.undoManager = undoManager }
+                } else if model.screen == .budget {
+                    BudgetScreen(editor: model.budgetEditor)
+                        .onAppear { model.editor.undoManager = undoManager }
                 } else {
                     RegisterScreen(editor: model.editor, title: model.account?.name ?? "All Transactions", balance: model.account?.balance,
                                    rows: model.rows, longest: model.longestAmounts, ledger: model.ledger, arrival: model.arrival,
-                                   search: $model.search)
+                                   search: model.search)
                         .toolbar {
-                            if case .account(let id) = model.screen {
-                                if model.canUpdateBalance(id) {
-                                    Button("Update Balance", systemImage: "arrow.triangle.2.circlepath") { model.updateBalance(id) }
+                            // Without this, everything sits at the left.
+                            ToolbarSpacer(.flexible, placement: .primaryAction)
+                            ToolbarItemGroup(placement: .primaryAction) {
+                                if case .account(let id) = model.screen {
+                                    if model.canUpdateBalance(id) {
+                                        Button("Update Balance", systemImage: "arrow.triangle.2.circlepath") { model.updateBalance(id) }
+                                    }
+                                    Button("Edit Account", systemImage: "pencil") { model.editAccount(id) }
                                 }
-                                Button("Edit Account", systemImage: "pencil") { model.editAccount(id) }
+                                Button("Import Bank File", systemImage: "square.and.arrow.down") { model.chooseBankFile() }
+                                Button("New Transaction", systemImage: "plus") { model.newTransaction() }
                             }
-                            Button("Import Bank File", systemImage: "square.and.arrow.down") { model.chooseBankFile() }
-                            Button("New Transaction", systemImage: "plus") { model.newTransaction() }
+                            ToolbarSpacer(.fixed, placement: .primaryAction)
+                            ToolbarItem(placement: .primaryAction) {
+                                SearchBox(text: $model.search, prompt: "Payee, category or amount", wantsFocus: $model.wantsSearch)
+                                    .frame(width: theme.scaled(270))
+                            }
                         }
                 }
             }

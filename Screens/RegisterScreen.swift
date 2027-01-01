@@ -49,7 +49,7 @@ struct RegisterScreen: View {
     let longest: LongestAmounts
     let ledger: Ledger
     var arrival: Arrival?
-    @Binding var search: String
+    let search: String
 
     private static let newRow = "new"
 
@@ -69,7 +69,6 @@ struct RegisterScreen: View {
             }
         }
         .background(theme.page)
-        .searchable(text: $search, prompt: "Payee, category or amount")
         // Other apps can read a window's title, so it never holds an account name.
         .navigationTitle("Register")
         .toolbar(removing: .title)

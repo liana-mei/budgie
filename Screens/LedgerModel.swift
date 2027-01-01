@@ -61,8 +61,11 @@ final class LedgerModel: ObservableObject {
             editor.closeSource()
             loadRegister()
             loadBackups()
+            if screen == .budget { budgetEditor.refresh() }
         }
     }
+    /// Puts the cursor in the search box.
+    @Published var wantsSearch = false
     @Published var search = "" {
         didSet { if search != oldValue { searchChanged() } }
     }
@@ -72,6 +75,9 @@ final class LedgerModel: ObservableObject {
     @Published var passphrase = ""
     @Published var repeated = ""
     @Published var backupToRestore: BackupRow?
+    /// Set while asking first.
+    @Published var isResettingBudget = false
+    @Published var isStartingOver = false
     @Published var notice: String? {
         // One thing at a time: a code waits until the message before it is closed.
         didSet { if notice == nil, oldValue != nil { Task { showCodeIfNeeded() } } }
@@ -98,6 +104,13 @@ final class LedgerModel: ObservableObject {
         save: { [weak self] in try self?.save($0) },
         record: { [weak self] in self?.editor.canUndo($0) })
 
+    private(set) lazy var budgetEditor = BudgetEditor(
+        ledger: { [weak self] in self?.ledger ?? Ledger() },
+        save: { [weak self] in try self?.save($0) },
+        record: { [weak self] in self?.editor.canUndo($0) },
+        begin: { [weak self] in try self?.startBudget() },
+        today: { .today() })
+
     private var uses24Hours: Bool { UserDefaults.standard.object(forKey: ClockTime.settingName) as? Bool ?? ClockTime.macUses24Hours }
     private var dates: DateStyle { UserDefaults.standard.string(forKey: DateStyle.settingName).flatMap(DateStyle.init) ?? DateStyle() }
 
@@ -106,6 +119,7 @@ final class LedgerModel: ObservableObject {
     private let ledgerName: String
     private let keeper: any KeyKeeper
     private let importMessage: String
+    private let first: (() throws -> Ledger)?
     /// Asked for again the next time the app opens.
     private var isCodePutOff = false
     private var store: LedgerStore?
@@ -129,6 +143,7 @@ final class LedgerModel: ObservableObject {
         self.ledgerName = ledgerName
         self.keeper = keeper
         self.importMessage = importMessage
+        self.first = first
         do {
             let store = try LedgerStore(folder: folder, appID: appID, keeper: keeper)
             self.store = store
@@ -145,7 +160,7 @@ final class LedgerModel: ObservableObject {
 
     /// Goes there unless a half-typed row needs fixing first.
     func go(to new: Screen) {
-        if editor.leave(), categoryEditor.leave() { screen = new }
+        if editor.leave(), categoryEditor.leave(), budgetEditor.leave() { screen = new }
     }
 
     /// Stays on the tab that is open, if one is.
@@ -154,14 +169,23 @@ final class LedgerModel: ObservableObject {
     }
 
     /// A form is open, so nothing else may start until it is finished.
-    var isAsking: Bool { accountForm != nil || importForm != nil || askingPassphrase != nil || recoveryCode != nil }
+    var isAsking: Bool { accountForm != nil || importForm != nil || askingPassphrase != nil || recoveryCode != nil || budgetEditor.confirming != nil }
 
     func newTransaction() {
         guard !isAsking else { return }
-        if screen.isInSettings { go(to: .allTransactions) }
-        guard !screen.isInSettings else { return }
+        guard showRegister() else { return }
         search = ""
         editor.beginNew()
+    }
+
+    func find() {
+        if !isAsking, showRegister() { wantsSearch = true }
+    }
+
+    /// Stays in the account that is open, if one is.
+    private func showRegister() -> Bool {
+        if !screen.isRegister { go(to: .allTransactions) }
+        return screen.isRegister
     }
 
     private func save(_ change: (inout Ledger) throws -> Void) throws {
@@ -204,6 +228,25 @@ final class LedgerModel: ObservableObject {
         if let step { editor.canUndo(step) }
         // A new account opens, ready for its first transaction.
         if let new = ledger.accounts.keys.first(where: { !before.contains($0) }) { go(to: .account(new)) }
+    }
+
+    // MARK: Budget
+
+    /// Starts again from this month.
+    func resetBudget() {
+        let old = ledger, month = BudgetMonth(.today())
+        do {
+            // With no budget yet there is nothing to clear, and nothing to go back to.
+            guard old.budgetStart != nil else { return try startBudget() }
+            try save { $0.resetBudget(from: month) }
+        } catch { return notice = RegisterEditor.message(error) }
+        editor.canUndo(LedgerStep(name: "Reset Budget") { try $0.restoreBudget(of: old) } redo: { $0.resetBudget(from: month) })
+    }
+
+    private func startBudget() throws {
+        guard let store else { throw StorageError.cannotSave }
+        defer { refresh() }
+        try store.startBudget()
     }
 
     // MARK: Importing
@@ -336,10 +379,24 @@ final class LedgerModel: ObservableObject {
                 store = try LedgerStore.recover(from: source, folder: folder, appID: appID, keeper: keeper)
                 openingProblem = nil
             }
-            // The undo steps belong to the old data. A restore that fails keeps them.
-            editor.reset()
-            categoryEditor.reset()
+            forgetSteps()
         }
+    }
+
+    /// Replaces everything with what an empty ledger is first filled with.
+    func startOver() {
+        guard let store, let first else { return }
+        attempt("Replaced. The data from before is in the list of backups.") {
+            try store.startOver(with: first())
+            forgetSteps()
+        }
+    }
+
+    /// The undo steps belong to the old data. A change that fails keeps them.
+    private func forgetSteps() {
+        editor.reset()
+        categoryEditor.reset()
+        budgetEditor.reset()
     }
 
     /// Asks where to save first, from the menu, so nothing else is on screen to get in the way.
@@ -438,6 +495,7 @@ final class LedgerModel: ObservableObject {
         // A restore can bring back a ledger without the account on screen.
         if case .account(let id) = screen, new.accounts[id] == nil { screen = .allTransactions } else { loadRegister() }
         categoryEditor.refresh()
+        if screen == .budget { budgetEditor.refresh() }
     }
 
     /// Only the Saves tab and the recovery screen list them.
@@ -464,7 +522,7 @@ final class LedgerModel: ObservableObject {
         case .account(let id):
             register = ledger.register(for: id)
             editor.account = id
-        case .settings:
+        case .budget, .settings:
             register = []
         }
         filterRows()

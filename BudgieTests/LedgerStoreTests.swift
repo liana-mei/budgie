@@ -175,6 +175,92 @@ final class LedgerStoreTests: XCTestCase {
         XCTAssertEqual(store.ledger.bankRows[.init(row)]?.name, "Fake Cup")
     }
 
+    func testTheBudgetStartsWithTheFirstChange() throws {
+        let store = try open()
+        XCTAssertNil(store.ledger.budgetStart)
+        try store.change { _ in }
+        XCTAssertNil(store.ledger.budgetStart, "Nothing was saved")
+        try store.change { try $0.add(Account(name: "Fake Card", kind: .creditCard)) }
+        XCTAssertEqual(store.ledger.budgetStart, BudgetMonth("2001-01"))
+        day = CalendarDay("2001-02-05")!
+        try store.change { try $0.add(BudgetCategory(name: "Fake Food")) }
+        XCTAssertEqual(store.ledger.budgetStart?.text, "2001-01", "It doesn't move")
+    }
+
+    func testABudgetCanBeStartedOnItsOwn() throws {
+        try saveVersion1(category: UUID())
+        do {
+            let store = try open()
+            XCTAssertNil(store.ledger.budgetStart)
+            try store.change { _ in }
+            XCTAssertNil(store.ledger.budgetStart)
+            try store.startBudget()
+            XCTAssertEqual(store.ledger.budgetStart, BudgetMonth(day))
+        }
+        let started = BudgetMonth(day)
+        day = CalendarDay("2001-12-05")!
+        let store = try open()
+        XCTAssertEqual(store.ledger.budgetStart, started, "It was saved")
+        try store.startBudget()
+        XCTAssertEqual(store.ledger.budgetStart, started, "It doesn't move")
+    }
+
+    func testTheStartOfTheBudgetCannotBeLost() throws {
+        let store = try open(), card = Account(name: "Fake Card", kind: .creditCard)
+        try store.change { try $0.add(card) }
+        let before = store.ledger
+        XCTAssertThrowsError(try store.change { $0 = try Ledger(accounts: [card], categories: [BudgetCategory(name: "Fake Food")], transactions: []) }) {
+            XCTAssertEqual($0 as? StorageError, .cannotSave)
+        }
+        XCTAssertTrue(store.ledger == before)
+    }
+
+    func testUpgradingFromBeforeThereWasABudget() throws {
+        let category = UUID()
+        try saveVersion1(category: category)
+        do {
+            let store = try open(), slot = BudgetSlot(.category(.init(category)), BudgetMonth(day))
+            XCTAssertNil(store.ledger.budgetStart)
+            try store.change { try $0.assign(Money(cents: 700), to: slot) }
+        }
+        let ledger = try open().ledger
+        XCTAssertEqual(ledger.budgetStart, BudgetMonth(day))
+        XCTAssertEqual(ledger.assigned.values.map(\.cents), [700])
+        XCTAssertEqual(ledger.budget(through: BudgetMonth(day)).last?.categories[.init(category)]?.available.cents, 695, "What was already spent that month counts")
+    }
+
+    func testBudgetChangesAreSaved() throws {
+        try save(fake())
+        let january = BudgetMonth("2001-01")!
+        var expected: Ledger?
+        do {
+            let store = try open(), food = try XCTUnwrap(store.ledger.categories.values.first { $0.name == "Fake Groceries" }).id
+            try store.change { try $0.assign(Money(cents: -5), to: BudgetSlot(.category(food), january)) }
+            expected = store.ledger
+            XCTAssertThrowsError(try store.change { $0 = try Ledger(accounts: Array($0.accounts.values), categories: $0.categories.values.filter { !$0.isBuiltIn },
+                                                                    transactions: Array($0.transactions.values), budgetStart: $0.budgetStart) }, "An amount can't be dropped")
+        }
+        XCTAssertTrue(try open().ledger == expected)
+        do {
+            let store = try open()
+            try store.change { $0.resetBudget(from: BudgetMonth("2001-06")!) }
+            expected = store.ledger
+        }
+        XCTAssertTrue(try open().ledger == expected)
+        XCTAssertEqual(Set(expected?.assigned.values.map(\.cents) ?? []), [0])
+    }
+
+    func testADamagedBudgetIsNoticed() throws {
+        for damage in ["UPDATE assignments SET month = '2001-13'", "UPDATE assignments SET month = '2002-01'", "UPDATE assignments SET category = account",
+                       "UPDATE assignments SET account = category", "UPDATE budget SET start = 'soon'", "DELETE FROM budget"] {
+            try? FileManager.default.removeItem(at: folder)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try save(fake())
+            try edit(damage)
+            refused(.damaged) { _ = try open() }
+        }
+    }
+
     func testAVersion1ExportStillRestores() throws {
         let export = try EncryptedExport.seal(saveVersion1(), passphrase: phrase, appID: appID)
         let expected = try open().ledger

@@ -123,18 +123,32 @@ public final class LedgerStore {
     func contents() throws(StorageError) -> Data { try database().contents() }
 
     /// Applies a change and saves it. If the ledger refuses it or it can't be saved, nothing changes.
-    public func change(_ work: (inout Ledger) throws -> Void) throws {
+    public func change(_ work: (inout Ledger) throws -> Void) throws { try change(savingStart: false, work) }
+
+    /// Starts the budget this month without changing anything else. Does nothing if it has already started.
+    public func startBudget() throws { try change(savingStart: true) { _ in } }
+
+    /// The start alone isn't a change worth saving, unless it was asked for.
+    private func change(savingStart: Bool, _ work: (inout Ledger) throws -> Void) throws {
         backUpIfNeeded()
         var new = ledger
+        // The budget starts with the first thing saved, or the first after an upgrade from before there was one.
+        func startBudget() { if new.budgetStart == nil { new.resetBudget(from: BudgetMonth(today())) } }
+        startBudget()
+        let before = new
         try work(&new)
+        guard new != (savingStart ? ledger : before) else { return }
+        // A budget that has started can't be lost, or it would quietly start again from today.
+        guard ledger.budgetStart == nil || new.budgetStart != nil else { throw StorageError.cannotSave }
+        startBudget()
         // Saving only adds and updates, so a record dropped here would come back the next time the app opens.
         guard ledger.accounts.keys.allSatisfy({ new.accounts[$0] != nil }),
               ledger.categories.keys.allSatisfy({ new.categories[$0] != nil }),
               ledger.transactions.keys.allSatisfy({ new.transactions[$0] != nil }),
               ledger.bankRows.keys.allSatisfy({ new.bankRows[$0] != nil }),
               ledger.importedFiles.keys.allSatisfy({ new.importedFiles[$0] != nil }),
+              ledger.assigned.keys.allSatisfy({ new.assigned[$0] != nil }),
               ledger.importKey == nil || ledger.importKey == new.importKey else { throw StorageError.cannotSave }
-        guard new != ledger else { return }
         let isFirst = ledger == Ledger()
         try save(new) { database throws(StorageError) in try Schema.save(new, over: ledger, in: database) }
         // Back up the very first data at once. A backup is also how a later loss is noticed.
@@ -258,6 +272,9 @@ public final class LedgerStore {
     public func restore(export file: Data, passphrase: String) throws(StorageError) {
         try replaceEverything(with: Backup.ledger(in: EncryptedExport.open(file, passphrase: passphrase, appID: appID)))
     }
+
+    /// Puts a whole new ledger in place of this one, which is backed up first.
+    public func startOver(with new: Ledger) throws(StorageError) { try replaceEverything(with: new) }
 
     /// The new ledger has already been read and checked. The current one is backed up before it is replaced.
     private func replaceEverything(with new: Ledger) throws(StorageError) {

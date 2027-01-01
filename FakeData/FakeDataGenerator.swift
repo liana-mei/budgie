@@ -24,18 +24,34 @@ struct FakeDataGenerator: Sendable {
         Shop(payee: "Fake Cinema", category: "Fake Fun", cents: 1_100...4_000),
     ]
 
+    /// What each category is given every month.
+    private static let budget = [
+        ("Fake Rent", 145_000), ("Fake Groceries", 35_000), ("Fake Dining", 14_000), ("Fake Household", 22_000), ("Fake Clothing", 18_000),
+        ("Fake Transport", 6_000), ("Fake Fun", 8_000), ("Fake Investing", 50_000),
+    ]
+
     let seed: UInt64
 
-    /// Every month has pay, rent, a split purchase, a refund, a card payment, an investment and a new
+    /// For Budgie Dev. This month always has at least its first half, so there is something to budget even on the 1st.
+    func recentYear(_ today: CalendarDay) throws(LedgerError) -> Ledger {
+        try year(through: max(today, CalendarDay(year: today.year, month: today.month, day: 15)!))
+    }
+
+    /// Every month has the same budget, pay, rent, a split purchase, a refund, a card payment, an investment and a new
     /// brokerage balance. It also has two identical coffees on one day, because imports must keep both.
-    func year(purchasesPerMonth: Int = 20) throws(LedgerError) -> Ledger {
+    /// It covers the twelve months up to `today`. Only Budgie Dev moves it out of 2001, while it runs.
+    func year(purchasesPerMonth: Int = 20, through today: CalendarDay = CalendarDay("2001-12-31")!) throws(LedgerError) -> Ledger {
+        func date(_ month: Int, _ day: Int) -> CalendarDay {
+            let first = BudgetMonth(today).adding(month - 12).firstDay
+            return CalendarDay(year: first.year, month: first.month, day: day)!
+        }
         var random = SeededRandom(seed: seed)
         var ledger = Ledger()
 
         func account(_ name: String, _ kind: Account.Kind, opening cents: Int) throws(LedgerError) -> RecordID<Account> {
             let new = Account(id: .init(random.uuid()), name: name, kind: kind)
             try ledger.add(new)
-            try ledger.setOpeningBalance(id: .init(random.uuid()), of: new.id, to: Money(cents: cents), on: Self.day(1, 1))
+            try ledger.setOpeningBalance(id: .init(random.uuid()), of: new.id, to: Money(cents: cents), on: date(1, 1))
             return new.id
         }
         let checking = try account("Fake Checking", .checking, opening: 250_000)
@@ -66,49 +82,57 @@ struct FakeDataGenerator: Sendable {
             for split in splits {
                 lines.append(Split(try category(split.category, isIncome: isIncome), Money(cents: split.cents)))
             }
+            guard date <= today else { return }
             try ledger.add(LedgerTransaction(id: .init(random.uuid()), date: date, payee: payee, account: account, splits: lines))
         }
 
         for month in 1...12 {
             for day in [1, 15] {
-                try enter(Self.day(month, day), checking, "Fake Employer", [("Fake Salary", -240_000)], isIncome: true)
+                try enter(date(month, day), checking, "Fake Employer", [("Fake Salary", -240_000)], isIncome: true)
             }
-            try enter(Self.day(month, 3), checking, "Fake Landlord", [("Fake Rent", 145_000)])
+            try enter(date(month, 3), checking, "Fake Landlord", [("Fake Rent", 145_000)])
 
             let coffee = Int.random(in: 350...650, using: &random)
-            let coffeeDay = Self.day(month, .random(in: 1...28, using: &random))
+            let coffeeDay = date(month, .random(in: 1...28, using: &random))
             for _ in 1...2 { try enter(coffeeDay, card, "Fake Coffee", [("Fake Dining", coffee)]) }
 
             for _ in 0..<max(0, purchasesPerMonth) {
                 let shop = Self.shops.randomElement(using: &random)!
                 let account = Int.random(in: 1...4, using: &random) == 1 ? checking : card
-                try enter(Self.day(month, .random(in: 1...28, using: &random)), account, shop.payee,
+                try enter(date(month, .random(in: 1...28, using: &random)), account, shop.payee,
                           [(shop.category, .random(in: shop.cents, using: &random))])
             }
 
-            try enter(Self.day(month, 12), card, "Fake Superstore", [
+            try enter(date(month, 12), card, "Fake Superstore", [
                 ("Fake Groceries", .random(in: 2_000...9_000, using: &random)),
                 ("Fake Household", .random(in: 1_000...3_000, using: &random)),
             ])
-            try enter(Self.day(month, 20), card, "Fake Outfitter", [("Fake Clothing", -.random(in: 1_000...5_000, using: &random))])
+            try enter(date(month, 20), card, "Fake Outfitter", [("Fake Clothing", -.random(in: 1_000...5_000, using: &random))])
 
-            try ledger.transfer(
-                id: .init(random.uuid()), Money(cents: .random(in: 60_000...90_000, using: &random)),
-                from: checking, to: card, on: Self.day(month, 25), payee: "Fake Card Payment")
-            try ledger.transfer(
-                id: .init(random.uuid()), Money(cents: 50_000), from: checking, to: brokerage,
-                category: try category("Fake Investing"), on: Self.day(month, 26), payee: "Fake Transfer")
+            let payment = Money(cents: .random(in: 60_000...90_000, using: &random))
+            if date(month, 25) <= today {
+                try ledger.transfer(id: .init(random.uuid()), payment, from: checking, to: card, on: date(month, 25), payee: "Fake Card Payment")
+            }
+            if date(month, 26) <= today {
+                try ledger.transfer(id: .init(random.uuid()), Money(cents: 50_000), from: checking, to: brokerage,
+                                    category: try category("Fake Investing"), on: date(month, 26), payee: "Fake Transfer")
+            }
 
-            let date = Self.day(month, 28)
+            let end = date(month, 28)
             let drift = Money(cents: .random(in: -20_000...30_000, using: &random))
-            try ledger.updateBalance(id: .init(random.uuid()), of: brokerage,
-                                     to: ledger.balance(of: brokerage, through: date) + drift, on: date)
+            let balance = ledger.balance(of: brokerage, through: end) + drift
+            if end <= today { try ledger.updateBalance(id: .init(random.uuid()), of: brokerage, to: balance, on: end) }
         }
-        return ledger
-    }
 
-    private static func day(_ month: Int, _ day: Int) -> CalendarDay {
-        CalendarDay(year: 2001, month: month, day: day)!
+        ledger.resetBudget(from: BudgetMonth(date(1, 1)))
+        for month in 1...12 {
+            for (name, cents) in Self.budget {
+                try ledger.assign(Money(cents: cents), to: BudgetSlot(.category(category(name)), BudgetMonth(date(month, 1))))
+            }
+        }
+        // The card's debt from before.
+        try ledger.assign(Money(cents: 40_000), to: BudgetSlot(.card(card), BudgetMonth(date(1, 1))))
+        return ledger
     }
 }
 

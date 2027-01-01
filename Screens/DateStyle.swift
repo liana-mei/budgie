@@ -18,7 +18,7 @@ struct DateStyle: RawRepresentable, Hashable {
     }
     private enum Kind { case day, month, year }
 
-    private static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+    static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
                                  "November", "December"]
     private static let marks: Set<Character> = [" ", "/", "-", ".", ","]
 

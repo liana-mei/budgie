@@ -1,7 +1,7 @@
 import BudgieCore
 import SwiftUI
 
-/// A made-up register in the theme's light or dark colors, whichever the app itself is using.
+/// A made-up register in the theme's light or dark colors, starting with the side the app is using.
 struct ThemePreview: View {
     @Environment(\.theme) private var theme
     @Environment(\.colorScheme) private var scheme

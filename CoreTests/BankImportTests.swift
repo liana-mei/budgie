@@ -134,6 +134,16 @@ final class BankImportTests: XCTestCase {
         XCTAssertEqual(ledger.register(for: card.id).map { $0.balance?.cents }, [nil, -500])
     }
 
+    func testPendingOnesStayOutOfTheBudget() throws {
+        let january = BudgetMonth("2001-01")!
+        ledger.resetBudget(from: january)
+        let before = ledger.budget(through: january)
+        try add([hotel])
+        XCTAssertEqual(ledger.budget(through: january), before)
+        try add([coffee])
+        XCTAssertEqual(ledger.budget(through: january).last?.owed[card.id]?.cents, 500)
+    }
+
     func testTheFinalVersionTakesThePendingOnesPlace() throws {
         try add([hotel])
         var mine = try XCTUnwrap(ledger.transactions.values.first)

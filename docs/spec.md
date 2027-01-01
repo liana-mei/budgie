@@ -88,6 +88,8 @@ Tests need many transactions, but the scan blocks anything shaped like bank rows
 - Every date is in the year 2001, written like `2001-01-31`.
 - Every payee, account or category name contains the word "Fake", such as "Fake Grocer", on the same line as its amount.
 
+Budgie Dev moves this data to the twelve months up to today when it makes it, or to the 15th if today is earlier, so there is always a month under way. The recent dates exist only in the running app and the files it saves, never in the code.
+
 Card numbers, account numbers, emails and phone numbers stay blocked even in this format. Only listed file types can be committed, so data files such as `.txt` and `.json` are refused wherever they are. Never relabel real data to fit.
 
 ### What these can't stop
@@ -250,10 +252,20 @@ Here that is 2,000 + 140 − 50 + 50 + 50 = 2,190. These formulas also held acro
 
 - **Future months** can be assigned now. Expected income isn't counted until it arrives.
 - **Past months** can be edited. Changes carry forward, and the app previews what would move before you confirm.
-- **Start month:** the budget begins in the month its ledger is created. The cash in budget accounts at that point becomes Ready to Assign. Earlier transactions are categorized like any others, by rules, history, the local model and bulk edits, and they feed the spending, income and net worth charts. They have no assigned amounts or overspending.
-- **Reset Budget,** a button in Settings, starts the budget again from the current month. It clears every assigned amount and all overspending, and the cash you have becomes Ready to Assign. Transactions and their categories stay as they are.
-- **Every category can hold money,** whatever it is nested in. One with others inside it also shows the total for all of them.
-- **Uncategorized spending** has its own row, which shows as overspent until it is given a category.
+- **Start month:** the budget begins in the month its ledger is created, and the whole month counts. Anything already spent that month shows as overspent until money is assigned to it. The cash in budget accounts before that month becomes Ready to Assign. Earlier transactions are categorized like any others, by rules, history, the local model and bulk edits, and they feed the spending, income and net worth charts. They have no assigned amounts or overspending.
+- **Reset Budget,** a button in Settings, starts the budget again from the current month, by the same rules. It clears every assigned amount, and what was left over or overspent in earlier months. Transactions and their categories stay as they are.
+- **Every category can hold money,** whatever it is nested in. One with others inside it also shows the total for all of them, and can be given money of its own while its "Other" line is listed.
+- **Uncategorized spending** has its own row, which shows as overspent until it is given a category. Money can't be assigned to it.
+
+### The Budget screen
+
+- The sidebar lists Budget and All Transactions, then a line, then net worth and the accounts.
+- It shows one month at first. Three months, the last 12 months or this year can be shown instead, either as a set of columns for each month or added up. Added up, Available is what is left now. Months before the budget started show only what was spent. Arrows go back to the start of the budget and up to a year ahead.
+- Each category has Assigned, Spent and Available. One with others inside it shows their total together with its own. Its own amounts are on a line called "Other" inside it, shown only if it was used in those months or still holds money.
+- Ready to Assign is always today's figure, whichever month is shown.
+- Amounts are typed straight into Assigned. Command-Z takes a change back, and resetting the budget too.
+- Cards have their own part, with a warning when less is set aside than the card owes.
+- An archived category is listed only in months where it was used or still holds money.
 
 ### Scheduled transactions
 
@@ -433,6 +445,11 @@ Build in small steps, each its own pull request with tests:
 7. Theming, moved up from Phase 4 and built before 5b, in two parts:
    - 7a: ready-made themes, light and dark, and text size.
    - 7b: editing colors and fonts, your own themes, and theme files.
+
+Phase 2 comes next, before 5b, 5c and 6, in two parts:
+
+- 2a: the budget math, and saving what is assigned.
+- 2b: the Budget screen and Reset Budget.
 
 ### Left out
 

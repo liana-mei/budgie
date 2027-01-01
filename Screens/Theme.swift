@@ -182,7 +182,7 @@ struct Theme: Sendable {
     var fieldText: NSColor { nsColor(textShade) }
 
     /// For a balance, where only owing money stands out.
-    func balance(_ isNegative: Bool) -> Color { isNegative ? moneyOut : text }
+    func balance(_ isNegative: Bool, isQuiet: Bool = false) -> Color { isQuiet ? quiet : isNegative ? moneyOut : text }
 
     /// Your own colors look the same in light and dark mode.
     func category(_ name: CategoryColor) -> Color {
