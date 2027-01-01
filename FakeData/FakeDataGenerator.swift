@@ -24,9 +24,15 @@ struct FakeDataGenerator: Sendable {
         Shop(payee: "Fake Cinema", category: "Fake Fun", cents: 1_100...4_000),
     ]
 
+    /// What each category is given every month.
+    private static let budget = [
+        ("Fake Rent", 145_000), ("Fake Groceries", 35_000), ("Fake Dining", 14_000), ("Fake Household", 22_000), ("Fake Clothing", 18_000),
+        ("Fake Transport", 6_000), ("Fake Fun", 8_000), ("Fake Investing", 50_000),
+    ]
+
     let seed: UInt64
 
-    /// Every month has pay, rent, a split purchase, a refund, a card payment, an investment and a new
+    /// Every month has the same budget, pay, rent, a split purchase, a refund, a card payment, an investment and a new
     /// brokerage balance. It also has two identical coffees on one day, because imports must keep both.
     func year(purchasesPerMonth: Int = 20) throws(LedgerError) -> Ledger {
         var random = SeededRandom(seed: seed)
@@ -104,6 +110,15 @@ struct FakeDataGenerator: Sendable {
             try ledger.updateBalance(id: .init(random.uuid()), of: brokerage,
                                      to: ledger.balance(of: brokerage, through: date) + drift, on: date)
         }
+
+        ledger.resetBudget(on: Self.day(1, 1))
+        for month in 1...12 {
+            for (name, cents) in Self.budget {
+                try ledger.assign(Money(cents: cents), to: BudgetSlot(.category(category(name)), BudgetMonth(Self.day(month, 1))))
+            }
+        }
+        // The card's debt from before.
+        try ledger.assign(Money(cents: 40_000), to: BudgetSlot(.card(card), BudgetMonth(Self.day(1, 1))))
         return ledger
     }
 

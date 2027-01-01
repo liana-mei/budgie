@@ -18,6 +18,8 @@ Update this file in the same pull request as the work. The spec says what each s
 - [ ] Phase 1.6: reconciliation, scheduled transactions
 - [x] Phase 1.7a: ready-made themes, light and dark, text size (built before 1.5b)
 - [x] Phase 1.7b: editing colors and fonts, your own themes, theme files
+- [x] Phase 2a: budget math, saving assigned amounts (built before 1.5b)
+- [ ] Phase 2b: Budget screen, Reset Budget in Settings
 
 ## Notes for the next session
 
@@ -42,7 +44,10 @@ Update this file in the same pull request as the work. The spec says what each s
 - Themes are in `Screens/Themes.swift`. `madeReadable()` strengthens any color that is too faint, so the colors on screen can differ slightly from the ones written there. Sizes that hold text go through `theme.scaled`.
 - Your own themes are in `Screens/OwnThemes.swift`, and `ThemeEditor` is the only thing that saves them. The list of fonts is only put together when its dropdown is opened.
 - Hover notes are small windows the app places itself. The Mac's popover opened far from the icon.
-- After 1.7 comes Phase 2, the budget, ahead of 1.5b. Its choices are in the spec under "Past and future months".
+- `Ledger.budget(through:)` in `Core/Budget.swift` works out every month from the start of the budget. Nothing it returns is saved. Only the assigned amounts and the first day are.
+- The store starts the budget with the first change it saves. A ledger from before version 6 of the database gets the day of its next change, so until then it has no budget to show.
+- Resetting the budget sets amounts to zero instead of removing them, because saving never removes a record. It can't be undone yet. Add that with its button.
+- Uncategorized money coming in stays in the Uncategorized row, where it can hide uncategorized spending. The Budget screen should make that clear.
 - The sidebar is laid out by `SidebarLayout`, not the Mac's split view, which floats it in a panel with a gap around it. The register no longer runs under it in the app, but one of its tests still covers that.
 - The sidebar's list has its own highlight turned off, so the theme's shows instead.
 - The Screens folder is shared code, but only Budgie Dev uses it so far. Its `LedgerModel` does the saving, searching, restoring and exporting. The main window and Settings screen are still in BudgieDev. Budgie doesn't link Core or Storage yet. It will once it has something to show.
@@ -59,7 +64,6 @@ Update this file in the same pull request as the work. The spec says what each s
 - Merging accounts or categories isn't built yet. It needs storage first.
 - Adding a transaction dated before a tracking account's last balance update shifts the balance after it. Step 1.6 should handle this along with stored statement balances.
 - Both apps are left out of test builds on purpose. Xcode gives an app built for testing permission to read the whole disk.
-- For Phase 2: a tracking account can pay for something in an ordinary spending category, such as interest on a loan. No budget cash moves, so the budget math must leave these out.
 - For Phase 6: the spec keeps and flags a transaction that one device deletes while another edits it. Nothing flags that yet.
 - A few tests use made-up dates in 2000, one of them to test a leap day. The spec says fake dates should be in 2001.
 

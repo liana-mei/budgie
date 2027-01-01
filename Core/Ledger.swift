@@ -13,6 +13,10 @@ public struct Ledger: Equatable, Sendable, Redacted {
     public private(set) var bankLayouts: [RecordID<Account>: BankLayout] = [:]
     /// The secret behind the IDs of bank rows. It never changes once set, or old rows wouldn't be recognised.
     public private(set) var importKey: Data?
+    /// The budget's first day. What happened before it is history. Nil until something is saved.
+    public private(set) var budgetStart: CalendarDay?
+    /// The money given to each category and card each month. The rest of the budget is worked out from this.
+    public private(set) var assigned: [BudgetSlot: Money] = [:]
 
     public init() {
         categories = [BudgetCategory.openingBalance, .marketChange, .uncategorized].reduce(into: [:]) { $0[$1.id] = $1 }
@@ -20,7 +24,8 @@ public struct Ledger: Equatable, Sendable, Redacted {
 
     /// Rebuilds a saved ledger, checking every rule again. Built-in categories are added, not passed in.
     public init(accounts: [Account], categories: [BudgetCategory], transactions: [LedgerTransaction], bankRows: [BankRow] = [],
-                importedFiles: [ImportedFile] = [], bankLayouts: [RecordID<Account>: BankLayout] = [:], importKey: Data? = nil) throws(LedgerError) {
+                importedFiles: [ImportedFile] = [], bankLayouts: [RecordID<Account>: BankLayout] = [:], importKey: Data? = nil,
+                budgetStart: CalendarDay? = nil, assigned: [BudgetSlot: Money] = [:]) throws(LedgerError) {
         self.init()
         for account in accounts { try add(account) }
         // All of them first, because one can be listed before the category it is inside.
@@ -49,6 +54,10 @@ public struct Ledger: Equatable, Sendable, Redacted {
         guard bankLayouts.keys.allSatisfy({ self.accounts[$0] != nil }) else { throw .unknownAccount }
         self.bankLayouts = bankLayouts
         self.importKey = importKey
+        guard budgetStart != nil || assigned.isEmpty else { throw .beforeBudget }
+        for (slot, amount) in assigned { try check(slot.target, amount) }
+        self.budgetStart = budgetStart
+        self.assigned = assigned
     }
 
     // MARK: Accounts and categories. They are archived, never deleted, so old transactions still point somewhere.
@@ -151,6 +160,35 @@ public struct Ledger: Equatable, Sendable, Redacted {
     private func requireOwn(_ id: RecordID<BudgetCategory>) throws(LedgerError) {
         guard let category = categories[id] else { throw .unknownCategory }
         guard !category.isBuiltIn else { throw .builtInCategory }
+    }
+
+    // MARK: Budget
+
+    /// Sets how much a category or card gets in a month. Less than nothing takes back money carried into it.
+    public mutating func assign(_ amount: Money, to slot: BudgetSlot) throws(LedgerError) {
+        try check(slot.target, amount)
+        guard let budgetStart, slot.month >= BudgetMonth(budgetStart) else { throw .beforeBudget }
+        guard amount != .zero || assigned[slot] != nil else { return }
+        assigned[slot] = amount
+    }
+
+    /// Starts the budget, or starts it again. The cash held before this day becomes Ready to Assign.
+    /// Amounts are set to zero, not removed, so another device can't bring one back.
+    public mutating func resetBudget(on day: CalendarDay) {
+        budgetStart = day
+        assigned = assigned.mapValues { _ in .zero }
+    }
+
+    private func check(_ target: BudgetSlot.Target, _ amount: Money) throws(LedgerError) {
+        guard amount.fitsInLine else { throw .amountTooLarge }
+        switch target {
+        case .category(let id):
+            guard let category = categories[id] else { throw .unknownCategory }
+            guard category.kind == .spending else { throw .cannotHoldMoney }
+        case .card(let id):
+            guard let account = accounts[id] else { throw .unknownAccount }
+            guard account.kind.group == .credit else { throw .cannotHoldMoney }
+        }
     }
 
     // MARK: Transactions

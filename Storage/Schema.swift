@@ -72,11 +72,28 @@ enum Schema {
         ALTER TABLE bankRows ADD COLUMN file TEXT;
         ALTER TABLE bankRows ADD COLUMN name TEXT;
         """,
+        // An assignment's ID is made from its category or card and its month, so two devices that fill in the same one
+        // share a record. It names a category or an account, never both.
+        """
+        CREATE TABLE assignments (
+            id TEXT PRIMARY KEY NOT NULL,
+            category TEXT,
+            account TEXT,
+            month TEXT NOT NULL,
+            cents INTEGER NOT NULL
+        ) STRICT;
+        CREATE TABLE budget (
+            id TEXT PRIMARY KEY NOT NULL,
+            start TEXT NOT NULL
+        ) STRICT;
+        """,
     ]
 
-    private static let tables = ["accounts", "categories", "transactions", "bankRows", "importedFiles", "bankLayouts", "secrets"]
+    private static let tables = ["accounts", "categories", "transactions", "bankRows", "importedFiles", "bankLayouts", "secrets", "assignments", "budget"]
     /// The secret's name in the database.
     private static let importKey = "importKey"
+    /// The ID of the only row in the budget table.
+    private static let budgetID = "budget"
 
     /// Checks the file is sound and one of ours, then brings it up to date. Tests can stop at an older version.
     static func prepare(_ database: Database, upTo target: Int? = nil) throws(StorageError) {
@@ -157,6 +174,28 @@ enum Schema {
         if let key = new.importKey, key != old.importKey {
             try database.rows("INSERT OR REPLACE INTO secrets (id, value) VALUES (?, ?)", [.text(importKey), .text(key.base64EncodedString())])
         }
+        for (slot, amount) in new.assigned where old.assigned[slot] != amount {
+            let (category, account) = ids(slot.target)
+            try database.rows("INSERT OR REPLACE INTO assignments (id, category, account, month, cents) VALUES (?, ?, ?, ?, ?)", [
+                .text(id(of: slot)), category.map { .text($0.uuidString) } ?? .null, account.map { .text($0.uuidString) } ?? .null,
+                .text(slot.month.text), .integer(amount.cents),
+            ])
+        }
+        if let start = new.budgetStart, start != old.budgetStart {
+            try database.rows("INSERT OR REPLACE INTO budget (id, start) VALUES (?, ?)", [.text(budgetID), .text(start.text)])
+        }
+    }
+
+    private static func ids(_ target: BudgetSlot.Target) -> (category: UUID?, account: UUID?) {
+        switch target {
+        case .category(let id): (id.uuid, nil)
+        case .card(let id): (nil, id.uuid)
+        }
+    }
+
+    private static func id(of slot: BudgetSlot) -> String {
+        let (category, account) = ids(slot.target)
+        return "\((category ?? account)!.uuidString) \(slot.month.text)"
     }
 
     static func replaceEverything(with new: Ledger, in database: Database) throws(StorageError) {
@@ -222,9 +261,28 @@ enum Schema {
         }
         // Without it, the next import would add every row again.
         guard key != nil || bankRows.isEmpty else { throw .damaged }
+        var assigned: [BudgetSlot: Money] = [:]
+        for row in try database.rows("SELECT id, category, account, month, cents FROM assignments") {
+            guard let month = row[3].text.flatMap({ BudgetMonth($0) }), let cents = row[4].integer else { throw .damaged }
+            let target: BudgetSlot.Target
+            switch (row[1].uuid, row[2].uuid) {
+            case (let category?, nil) where row[2] == .null: target = .category(.init(category))
+            case (nil, let account?) where row[1] == .null: target = .card(.init(account))
+            default: throw .damaged
+            }
+            let slot = BudgetSlot(target, month)
+            guard row[0].text == id(of: slot) else { throw .damaged }
+            assigned[slot] = Money(cents: cents)
+        }
+        var start: CalendarDay?
+        if let row = try database.rows("SELECT start FROM budget WHERE id = ?", [.text(budgetID)]).first {
+            start = row[0].text.flatMap { CalendarDay($0) }
+            guard start != nil else { throw .damaged }
+        }
         do {
             return try Ledger(accounts: accounts, categories: categories, transactions: transactions, bankRows: bankRows,
-                              importedFiles: files, bankLayouts: layouts, importKey: key)
+                              importedFiles: files, bankLayouts: layouts, importKey: key,
+                              budgetStart: start, assigned: assigned)
         } catch { throw .damaged }
     }
 

@@ -126,15 +126,21 @@ public final class LedgerStore {
     public func change(_ work: (inout Ledger) throws -> Void) throws {
         backUpIfNeeded()
         var new = ledger
+        // The budget starts with the first thing saved, or the first after an upgrade from before there was one.
+        func startBudget() { if new.budgetStart == nil { new.resetBudget(on: today()) } }
+        startBudget()
+        let before = new
         try work(&new)
+        guard new != before else { return }
+        startBudget()
         // Saving only adds and updates, so a record dropped here would come back the next time the app opens.
         guard ledger.accounts.keys.allSatisfy({ new.accounts[$0] != nil }),
               ledger.categories.keys.allSatisfy({ new.categories[$0] != nil }),
               ledger.transactions.keys.allSatisfy({ new.transactions[$0] != nil }),
               ledger.bankRows.keys.allSatisfy({ new.bankRows[$0] != nil }),
               ledger.importedFiles.keys.allSatisfy({ new.importedFiles[$0] != nil }),
+              ledger.assigned.keys.allSatisfy({ new.assigned[$0] != nil }),
               ledger.importKey == nil || ledger.importKey == new.importKey else { throw StorageError.cannotSave }
-        guard new != ledger else { return }
         let isFirst = ledger == Ledger()
         try save(new) { database throws(StorageError) in try Schema.save(new, over: ledger, in: database) }
         // Back up the very first data at once. A backup is also how a later loss is noticed.
