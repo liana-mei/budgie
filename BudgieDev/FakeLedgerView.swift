@@ -18,7 +18,11 @@ struct FakeLedgerView: View {
                 } actions: {
                     // Any other problem means the data is fine, so restoring over it would only lose changes.
                     if problem.canRecover {
-                        backupMenu
+                        if problem == .needsRecoveryCode {
+                            TextButton("Enter Recovery Code…") { model.ask(.unlock) }
+                        } else {
+                            backupMenu
+                        }
                         TextButton("Restore from Export…") { model.chooseExportToRestore() }
                     }
                 }
@@ -28,7 +32,12 @@ struct FakeLedgerView: View {
         }
         .frame(minWidth: 1100, minHeight: 460)
         .tint(theme.accent)
-        .sheet(item: $model.askingPassphrase) { PassphraseSheet(model: model, isExport: $0.isExport) }
+        .sheet(item: $model.askingPassphrase) { PassphraseSheet(model: model, use: $0) }
+        .sheet(isPresented: Binding { model.recoveryCode != nil } set: { if !$0, model.recoveryCode != nil { model.putOffRecoveryCode() } }) {
+            if let code = model.recoveryCode {
+                RecoveryCodeSheet(code: code.text, replacesOld: model.hasRecoveryCode, keep: model.keepRecoveryCode, cancel: model.putOffRecoveryCode)
+            }
+        }
         .sheet(item: $model.accountForm) { form in
             // The sheet's own copy fills in while it closes.
             AccountSheet(form: Binding { model.accountForm ?? form } set: { if model.accountForm != nil { model.accountForm = $0 } },
@@ -96,25 +105,43 @@ struct FakeLedgerView: View {
     }
 }
 
-/// Asks for a passphrase. It is used once and never saved.
+/// Asks for a passphrase or recovery code. It is used once and never saved.
 private struct PassphraseSheet: View {
     @ObservedObject var model: LedgerModel
-    let isExport: Bool
+    let use: LedgerModel.PassphraseUse
 
     private var canContinue: Bool {
-        isExport ? model.passphrase.count >= EncryptedExport.shortestPassphrase && model.passphrase == model.repeated
-            : !model.passphrase.isEmpty
+        switch use {
+        case .export: model.passphrase.count >= EncryptedExport.shortestPassphrase && model.passphrase == model.repeated
+        case .restore: !model.passphrase.isEmpty
+        case .unlock: RecoveryCode(typed: model.passphrase) != nil
+        }
+    }
+
+    private var action: String {
+        switch use {
+        case .export: "Export"
+        case .restore: "Restore"
+        case .unlock: "Unlock"
+        }
     }
 
     var body: some View {
         Form {
             Section {
-                SecureField("Passphrase", text: $model.passphrase)
-                if isExport { SecureField("Repeat it", text: $model.repeated) }
+                if case .unlock = use {
+                    // Shown as it is typed, because a long code is easy to get wrong.
+                    TextField("Recovery code", text: $model.passphrase).autocorrectionDisabled()
+                } else {
+                    SecureField("Passphrase", text: $model.passphrase)
+                }
+                if case .export = use { SecureField("Repeat it", text: $model.repeated) }
             } footer: {
-                Text(isExport
-                    ? "Use at least \(EncryptedExport.shortestPassphrase) characters. It isn't saved anywhere. If you forget it, the export can't be opened."
-                    : model.restoreWarning)
+                switch use {
+                case .export: Text("Use at least \(EncryptedExport.shortestPassphrase) characters. It isn't saved anywhere. If you forget it, the export can't be opened.")
+                case .restore: Text(model.restoreWarning)
+                case .unlock: EmptyView()
+                }
             }
         }
         .formStyle(.grouped)
@@ -122,7 +149,7 @@ private struct PassphraseSheet: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { TextButton("Cancel") { model.stopAsking() } }
             ToolbarItem(placement: .confirmationAction) {
-                TextButton(isExport ? "Export" : "Restore") { model.passphraseEntered() }.disabled(!canContinue)
+                TextButton(action) { model.passphraseEntered() }.disabled(!canContinue)
             }
         }
     }

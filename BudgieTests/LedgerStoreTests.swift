@@ -1,13 +1,15 @@
 import BudgieCore
 @testable import BudgieStorage
+import CryptoKit
 import XCTest
 
 final class LedgerStoreTests: XCTestCase {
     private var folder: URL!
-    private var file: URL { folder.appending(path: "ledger.sqlite") }
+    private var file: URL { folder.appending(path: LedgerStore.fileName) }
     private var day = CalendarDay("2001-01-31")!
     private let appID = "fake.app"
     private let phrase = "a long fake phrase"
+    private let keeper = FakeKeyKeeper()
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -17,13 +19,23 @@ final class LedgerStoreTests: XCTestCase {
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
 
     private func open(_ other: URL? = nil) throws -> LedgerStore {
-        try LedgerStore(folder: other ?? folder, appID: appID) { [unowned self] in day }
+        try LedgerStore(folder: other ?? folder, appID: appID, keeper: keeper) { [unowned self] in day }
     }
 
     private func fake(_ seed: UInt64 = 1) throws -> Ledger { try FakeDataGenerator(seed: seed).year() }
 
     /// Saves a ledger and closes the file again.
     private func save(_ ledger: Ledger) throws { try open().change { $0 = ledger } }
+
+    /// The key of the ledger in this folder.
+    private func vault() throws -> Vault { try XCTUnwrap(KeyFile(in: folder)?.vault(keeper: keeper)) }
+
+    /// Changes the saved database without the app's checks.
+    private func edit(_ sql: String) throws {
+        let vault = try vault(), database = try Database(contents: vault.unlock(Data(contentsOf: file)))
+        try database.execute(sql)
+        try vault.lock(database.contents()).write(to: file)
+    }
 
     private func addPurchase(_ ledger: inout Ledger) throws {
         let card = ledger.accounts.values.first { $0.kind == .creditCard }!
@@ -90,9 +102,10 @@ final class LedgerStoreTests: XCTestCase {
         XCTAssertGreaterThan(saved.categoryTree().map(\.depth).max() ?? 0, 3)
     }
 
-    /// A file exactly as the first version of the app saved it.
-    private func saveVersion1(account: UUID = UUID(), category: UUID = UUID(), entry: UUID = UUID()) throws {
-        let old = try Database(file: file, create: true)
+    /// A ledger laid out as the first version of the database had it. Returns the database.
+    @discardableResult
+    private func saveVersion1(account: UUID = UUID(), category: UUID = UUID(), entry: UUID = UUID()) throws -> Data {
+        let old = try Database()
         try Schema.prepare(old, upTo: 1)
         try old.rows("INSERT INTO accounts VALUES (?, 'Fake Card', 'creditCard', 0)", [.text(account.uuidString)])
         try old.rows("INSERT INTO categories VALUES (?, 'Fake Food', 0, 0)", [.text(category.uuidString)])
@@ -100,19 +113,22 @@ final class LedgerStoreTests: XCTestCase {
             .text(entry.uuidString),
             .text("[{\"account\":\"\(account)\",\"cents\":-5},{\"category\":\"\(category)\",\"cents\":5}]"),
         ])
+        do { _ = try open() }
+        let contents = try old.contents()
+        try vault().lock(contents).write(to: file)
+        return contents
     }
 
     func testUpgradingKeepsTheDataAndACopyFromBefore() throws {
         let account = UUID(), category = UUID(), entry = UUID()
-        try saveVersion1(account: account, category: category, entry: entry)
-        let before = try Data(contentsOf: file)
+        let before = try saveVersion1(account: account, category: category, entry: entry)
         let store = try open()
         XCTAssertEqual(store.ledger.balance(of: .init(account)).cents, -5)
         XCTAssertNil(store.ledger.transactions[.init(entry)]?.enteredAt)
         XCTAssertTrue(store.ledger.categories[.init(category)] == BudgetCategory(id: .init(category), name: "Fake Food"), "At the top, with no color")
         let kept = store.backups.filter { $0.reason == "Before an upgrade" && $0.day == "2001-01-31" }
         XCTAssertEqual(kept.count, 1)
-        XCTAssertEqual(try Data(contentsOf: kept[0].file), before)
+        XCTAssertEqual(try store.vault.unlock(Data(contentsOf: kept[0].file)), before)
 
         let upgraded = store.ledger
         try store.change { try $0.setDeleted(true, .init(entry)) }
@@ -122,8 +138,7 @@ final class LedgerStoreTests: XCTestCase {
     }
 
     func testAVersion1ExportStillRestores() throws {
-        try saveVersion1()
-        let export = try EncryptedExport.seal(Data(contentsOf: file), passphrase: phrase, appID: appID)
+        let export = try EncryptedExport.seal(saveVersion1(), passphrase: phrase, appID: appID)
         let expected = try open().ledger
         let other = folder.appending(path: "other")
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
@@ -135,7 +150,7 @@ final class LedgerStoreTests: XCTestCase {
     func testAFailedUpgradeChangesNothing() throws {
         try saveVersion1()
         // The column is already there, so adding it fails.
-        do { try Database(file: file, create: false).execute("ALTER TABLE transactions ADD COLUMN enteredAt INTEGER") }
+        try edit("ALTER TABLE transactions ADD COLUMN enteredAt INTEGER")
         let before = try Data(contentsOf: file)
         // The copy can't be checked either, because checking it runs the same upgrade.
         for _ in 1...3 { refused(.damaged) { _ = try open() } }
@@ -153,7 +168,7 @@ final class LedgerStoreTests: XCTestCase {
     }
 
     func testAnUpgradeNeedsABackup() throws {
-        do { try Schema.prepare(Database(file: file, create: true), upTo: 1) }
+        try saveVersion1()
         let before = try Data(contentsOf: file)
         try Data().write(to: folder.appending(path: "Backups"))
         refused(.cannotBackUp) { _ = try open() }
@@ -168,7 +183,7 @@ final class LedgerStoreTests: XCTestCase {
             try $0.setDeleted(true, .init())
         }) { XCTAssertEqual($0 as? LedgerError, .unknownTransaction) }
         XCTAssertTrue(store.ledger == before)
-        XCTAssertTrue(try Backup.ledger(in: store.database.contents()) == before)
+        XCTAssertTrue(try Backup.ledger(in: store.contents()) == before)
     }
 
     func testAChangeCannotDropRecords() throws {
@@ -184,35 +199,41 @@ final class LedgerStoreTests: XCTestCase {
 
     func testAFailedSaveLeavesNothingBehind() throws {
         try save(fake())
-        let store = try open(), before = store.ledger
-        // Stands in for a full disk: the third row written fails.
-        try store.database.execute("""
-            CREATE TEMP TABLE writes (n); CREATE TEMP TRIGGER fail BEFORE INSERT ON main.transactions BEGIN
-            INSERT INTO writes VALUES (1); SELECT RAISE(ABORT, 'full') WHERE (SELECT count(*) FROM writes) = 3; END
-            """)
+        let store = try open(), before = store.ledger, saved = try Data(contentsOf: file)
+        // Nothing can be written here, as with a full disk.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
         refused(.cannotSave) { try store.change { for _ in 1...5 { try self.addPurchase(&$0) } } }
         XCTAssertTrue(store.ledger == before)
-        XCTAssertTrue(try Backup.ledger(in: store.database.contents()) == before)
+        XCTAssertTrue(try Backup.ledger(in: store.contents()) == before)
+        XCTAssertEqual(try Data(contentsOf: file), saved)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        try store.change { try self.addPurchase(&$0) }
+        XCTAssertEqual(store.ledger.transactions.count, before.transactions.count + 1, "Only the later change is saved")
+        XCTAssertTrue(try store.vault.unlock(Data(contentsOf: file)) == store.contents())
     }
 
-    /// Copies the files as they are on disk halfway through a save, as if the power went out.
-    func testAnInterruptedSaveIsUndone() throws {
+    /// As if the power went out before the new file took the old one's place.
+    func testAnInterruptedSaveIsIgnored() throws {
+        let ledger = try fake()
+        try save(ledger)
+        try Data("half a fake file".utf8).write(to: folder.appending(path: "ledger.locked.new"))
+        do { XCTAssertTrue(try open().ledger == ledger) }
+        try open().change { try self.addPurchase(&$0) }
+        XCTAssertEqual(try open().ledger.transactions.count, ledger.transactions.count + 1)
+    }
+
+    func testNothingReadableReachesTheDisk() throws {
         try save(fake())
-        let store = try open(), before = store.ledger
-        let crashed = folder.appending(path: "crashed")
-        try store.database.atomically { () throws(StorageError) in
-            try store.database.execute("UPDATE transactions SET payee = 'Fake Half Saved'")
-            store.database.flushToDisk()
-            do {
-                try FileManager.default.createDirectory(at: crashed, withIntermediateDirectories: true)
-                for name in ["ledger.sqlite", "ledger.sqlite-journal"] {
-                    try FileManager.default.copyItem(at: folder.appending(path: name), to: crashed.appending(path: name))
-                }
-            } catch { throw .cannotSave }
+        let store = try open()
+        try store.change { try self.addPurchase(&$0) }
+        try store.restore(store.backups[0])
+        let files = try snapshot()
+        XCTAssertEqual(Set(files.keys), ["ledger.locked", "ledger.key", "Backups/2001-01-31.locked", "Backups/before-restore-000001-2001-01-31.locked"])
+        for (name, data) in files {
+            for text in ["Fake", "SQLite", "transactions"] { XCTAssertNil(data.range(of: Data(text.utf8)), "Readable text in \(name)") }
         }
-        XCTAssertNotNil(try Data(contentsOf: crashed.appending(path: "ledger.sqlite")).range(of: Data("Fake Half Saved".utf8)),
-                        "The half-finished save must really be on disk")
-        XCTAssertTrue(try open(crashed).ledger == before)
     }
 
     func testOnlyOneCopyOfTheAppCanUseTheLedger() throws {
@@ -226,8 +247,15 @@ final class LedgerStoreTests: XCTestCase {
     func testDamageIsNoticedNotGuessedAt() throws {
         try save(fake())
         let good = try Data(contentsOf: file)
-        for bad in [Data("not a database, just some fake text".utf8), good.prefix(good.count / 2)] {
+        for bad in [Data(), Data("not a database, just some fake text".utf8), good.prefix(good.count / 2), good.prefix(40)] {
             try bad.write(to: file)
+            refused(.damaged) { _ = try open() }
+        }
+        // One changed byte anywhere is noticed: the marker, the key's ID, the code's copy of the key, and the data.
+        for index in [0, 16, 31, 32, 91, 92, good.count / 2, good.count - 1] {
+            var changed = good
+            changed[index] ^= 1
+            try changed.write(to: file)
             refused(.damaged) { _ = try open() }
         }
         let changes = [
@@ -238,11 +266,11 @@ final class LedgerStoreTests: XCTestCase {
         ]
         for sql in changes {
             try good.write(to: file)
-            do { try Database(file: file, create: false).execute(sql) }
+            try edit(sql)
             refused(.damaged) { _ = try open() }
         }
         try good.write(to: file)
-        do { try Database(file: file, create: false).execute("PRAGMA user_version = 99") }
+        try edit("PRAGMA user_version = 99")
         refused(.newerVersion) { _ = try open() }
     }
 
@@ -252,12 +280,9 @@ final class LedgerStoreTests: XCTestCase {
         do { _ = try open() }
         let damaged = Data("not a database, just some fake text".utf8)
         try damaged.write(to: file)
-        try damaged.write(to: folder.appending(path: "ledger.sqlite-journal"))
-        let store = try LedgerStore.recover(from: .backup(LedgerStore.backups(in: folder)[0]), folder: folder, appID: appID) { self.day }
+        let store = try LedgerStore.recover(from: .backup(LedgerStore.backups(in: folder)[0]), folder: folder, appID: appID, keeper: keeper) { self.day }
         XCTAssertTrue(store.ledger == ledger)
-        // SQLite itself throws away a journal it can't use, so only the database is left to keep.
         XCTAssertEqual(try setAside(), [damaged])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appending(path: "ledger.sqlite-journal").path))
     }
 
     /// The contents of every file recovery kept.
@@ -285,19 +310,19 @@ final class LedgerStoreTests: XCTestCase {
             export = try store.export(passphrase: phrase)
             let before = try snapshot()
             for source in [LedgerStore.Source.backup(store.backups[0]), .export(export, passphrase: phrase)] {
-                refused(.inUse) { _ = try LedgerStore.recover(from: source, folder: folder, appID: appID) { self.day } }
+                refused(.inUse) { _ = try LedgerStore.recover(from: source, folder: folder, appID: appID, keeper: keeper) { self.day } }
             }
             XCTAssertEqual(try snapshot(), before)
             XCTAssertNoThrow(try store.change { try self.addPurchase(&$0) }, "The open app must still be able to save")
         }
         let source = LedgerStore.Source.backup(LedgerStore.backups(in: folder)[0])
         var before = try snapshot()
-        refused(.notDamaged) { _ = try LedgerStore.recover(from: source, folder: folder, appID: appID) { self.day } }
+        refused(.notDamaged) { _ = try LedgerStore.recover(from: source, folder: folder, appID: appID, keeper: keeper) { self.day } }
         XCTAssertEqual(try snapshot(), before)
 
-        do { try Database(file: file, create: false).execute("PRAGMA user_version = 99") }
+        try edit("PRAGMA user_version = 99")
         before = try snapshot()
-        refused(.newerVersion) { _ = try LedgerStore.recover(from: source, folder: folder, appID: appID) { self.day } }
+        refused(.newerVersion) { _ = try LedgerStore.recover(from: source, folder: folder, appID: appID, keeper: keeper) { self.day } }
         XCTAssertEqual(try snapshot(), before)
     }
 
@@ -309,26 +334,24 @@ final class LedgerStoreTests: XCTestCase {
         try Data("not a database, just some fake text".utf8).write(to: file)
         let before = try snapshot()
         refused(.wrongPassphrase) {
-            _ = try LedgerStore.recover(from: .export(export, passphrase: "a wrong fake phrase"), folder: folder, appID: appID) { self.day }
+            _ = try LedgerStore.recover(from: .export(export, passphrase: "a wrong fake phrase"), folder: folder, appID: appID, keeper: keeper) { self.day }
         }
         XCTAssertEqual(try snapshot(), before)
-        let store = try LedgerStore.recover(from: .export(export, passphrase: phrase), folder: folder, appID: appID) { self.day }
+        let store = try LedgerStore.recover(from: .export(export, passphrase: phrase), folder: folder, appID: appID, keeper: keeper) { self.day }
         XCTAssertTrue(store.ledger == ledger)
     }
 
-    /// As if the app stopped after moving the damaged database but before moving its journal.
+    /// As if the app stopped after moving the damaged ledger but before the new one arrived.
     func testRecoveryCanBeRunAgainAfterStoppingPartway() throws {
         let ledger = try fake()
         try save(ledger)
         do { _ = try open() }
-        try FileManager.default.removeItem(at: file)
-        let journal = Data("an old fake journal".utf8)
-        try journal.write(to: folder.appending(path: "ledger.sqlite-journal"))
-        try Data("a half-made fake file".utf8).write(to: folder.appending(path: "recovering.sqlite"))
+        try FileManager.default.moveItem(at: file, to: folder.appending(path: "damaged-fake.locked"))
+        try Data("a half-made fake file".utf8).write(to: folder.appending(path: "ledger.locked.new"))
         refused(.missing) { _ = try open() }
-        do { _ = try LedgerStore.recover(from: .backup(LedgerStore.backups(in: folder)[0]), folder: folder, appID: appID) { self.day } }
+        do { _ = try LedgerStore.recover(from: .backup(LedgerStore.backups(in: folder)[0]), folder: folder, appID: appID, keeper: keeper) { self.day } }
         XCTAssertTrue(try open().ledger == ledger)
-        XCTAssertEqual(try setAside(), [journal])
+        XCTAssertEqual(try setAside().count, 1)
     }
 
     func testStoppingPartwayIsNoticedEvenWithoutBackups() throws {
@@ -336,11 +359,11 @@ final class LedgerStoreTests: XCTestCase {
         try save(ledger)
         let export = try open().export(passphrase: phrase)
         try FileManager.default.removeItem(at: folder.appending(path: "Backups"))
-        try FileManager.default.moveItem(at: file, to: folder.appending(path: "damaged-fake.sqlite"))
+        try FileManager.default.moveItem(at: file, to: folder.appending(path: "damaged-fake.locked"))
         let before = try snapshot()
         refused(.missing) { _ = try open() }
         XCTAssertEqual(try snapshot(), before, "No empty ledger may be made")
-        do { _ = try LedgerStore.recover(from: .export(export, passphrase: phrase), folder: folder, appID: appID) { self.day } }
+        do { _ = try LedgerStore.recover(from: .export(export, passphrase: phrase), folder: folder, appID: appID, keeper: keeper) { self.day } }
         XCTAssertTrue(try open().ledger == ledger)
     }
 
@@ -350,20 +373,21 @@ final class LedgerStoreTests: XCTestCase {
         refused(.cannotOpen) { _ = try open() }
     }
 
-    func testStoppingWhileMakingTheFirstFileIsHarmless() throws {
-        try Data().write(to: file)
-        try Data().write(to: folder.appending(path: "ledger.sqlite-journal"))
+    func testStoppingWhileMakingTheFirstFilesIsHarmless() throws {
+        for name in ["ledger.key.new", "ledger.locked.new"] { try Data("half".utf8).write(to: folder.appending(path: name)) }
+        try KeyFile(Vault(), keeper: keeper).save(in: folder)
         XCTAssertTrue(try open().ledger == Ledger())
+        // Once there has been a ledger, losing it is noticed, even an empty one.
+        try FileManager.default.removeItem(at: file)
+        refused(.missing) { _ = try open() }
     }
 
     func testAMissingLedgerIsNotReplacedByAnEmptyOne() throws {
         try save(fake())
         do { _ = try open() }
-        for lost in [{ try FileManager.default.removeItem(at: self.file) }, { try Data().write(to: self.file) }] {
-            try lost()
-            refused(.missing) { _ = try open() }
-        }
-        XCTAssertNoThrow(try LedgerStore.recover(from: .backup(LedgerStore.backups(in: folder)[0]), folder: folder, appID: appID) { self.day })
+        try FileManager.default.removeItem(at: file)
+        refused(.missing) { _ = try open() }
+        XCTAssertNoThrow(try LedgerStore.recover(from: .backup(LedgerStore.backups(in: folder)[0]), folder: folder, appID: appID, keeper: keeper) { self.day })
     }
 
     // MARK: Backups
@@ -374,13 +398,13 @@ final class LedgerStoreTests: XCTestCase {
         let store = try open()
         XCTAssertEqual(store.backups.map(\.day), ["2001-01-31"])
         try store.change { try self.addPurchase(&$0) }
-        XCTAssertTrue(try store.backups[0].ledger() == first, "A later change must not touch today's backup")
+        XCTAssertTrue(try store.backups[0].ledger(store.vault) == first, "A later change must not touch today's backup")
 
         let second = store.ledger
         day = CalendarDay("2001-02-01")!
         try store.change { try self.addPurchase(&$0) }
         XCTAssertEqual(store.backups.map(\.day), ["2001-02-01", "2001-01-31"])
-        XCTAssertTrue(try store.backups[0].ledger() == second)
+        XCTAssertTrue(try store.backups[0].ledger(store.vault) == second)
         XCTAssertNil(store.backupProblem)
     }
 
@@ -431,8 +455,8 @@ final class LedgerStoreTests: XCTestCase {
         let store = try open()
         let made = store.backups.filter { $0.day == "2001-03-10" }
         XCTAssertEqual(made.map(\.reason), ["Daily", "Daily, but the date may be wrong"])
-        XCTAssertTrue(try made[0].ledger() == late)
-        XCTAssertTrue(try made[1].ledger() == early, "The old one is kept")
+        XCTAssertTrue(try made[0].ledger(store.vault) == late)
+        XCTAssertTrue(try made[1].ledger(store.vault) == early, "The old one is kept")
         XCTAssertNil(store.backupProblem)
         try store.restore(made[1])
         XCTAssertTrue(store.ledger == early)
@@ -475,7 +499,7 @@ final class LedgerStoreTests: XCTestCase {
             try bad.write(to: Backup.daily(day, in: folder).file)
             let store = try open()
             XCTAssertNil(store.backupProblem)
-            XCTAssertTrue(try store.backups[0].ledger() == ledger)
+            XCTAssertTrue(try store.backups[0].ledger(store.vault) == ledger)
         }
     }
 
@@ -533,16 +557,16 @@ final class LedgerStoreTests: XCTestCase {
     func testOnlyADailyBackupMayReplaceAFile() throws {
         let ledger = try fake()
         try save(ledger)
-        let store = try open(), contents = try store.database.contents()
+        let store = try open(), contents = try store.contents()
         let copy = try Backup.beforeRestore(day, in: folder)
-        try copy.write(contents, holding: ledger)
-        refused(.cannotBackUp) { try copy.write(contents, holding: ledger) }
-        try Backup.daily(day, in: folder).write(contents, holding: ledger)
+        try copy.write(contents, holding: ledger, store.vault)
+        refused(.cannotBackUp) { try copy.write(contents, holding: ledger, store.vault) }
+        try Backup.daily(day, in: folder).write(contents, holding: ledger, store.vault)
     }
 
     func testFilesArePrivate() throws {
         try save(fake())
-        for url in [file, Backup.daily(day, in: folder).file] {
+        for url in [file, folder.appending(path: KeyFile.name), Backup.daily(day, in: folder).file] {
             XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int, 0o600)
         }
     }
@@ -585,6 +609,170 @@ final class LedgerStoreTests: XCTestCase {
         try Data("not a database, just some fake text".utf8).write(to: store.backups[0].file)
         refused(.damaged) { try store.restore(store.backups[0]) }
         XCTAssertTrue(store.ledger == before)
+    }
+
+    // MARK: Keys and the recovery code
+
+    private func keepCode() throws -> RecoveryCode {
+        let code = RecoveryCode(), store = try open()
+        XCTAssertFalse(store.hasRecoveryCode)
+        XCTAssertTrue(try store.use(code))
+        XCTAssertTrue(store.hasRecoveryCode)
+        return code
+    }
+
+    func testTheCodeOpensTheLedgerOnAnotherMac() throws {
+        let ledger = try fake(), other = FakeKeyKeeper()
+        try save(ledger)
+        let code = try keepCode()
+        func openThere() throws -> LedgerStore { try LedgerStore(folder: folder, appID: appID, keeper: other) { self.day } }
+        let before = try snapshot()
+        refused(.needsRecoveryCode) { _ = try openThere() }
+        refused(.wrongRecoveryCode) { try LedgerStore.unlock(folder: folder, code: RecoveryCode(), keeper: other) }
+        XCTAssertEqual(try snapshot(), before, "No empty ledger may be made")
+
+        try LedgerStore.unlock(folder: folder, code: XCTUnwrap(RecoveryCode(typed: code.text.lowercased())), keeper: other)
+        let store = try openThere()
+        XCTAssertTrue(store.ledger == ledger)
+        XCTAssertTrue(store.hasRecoveryCode)
+        XCTAssertNil(store.backupProblem)
+        XCTAssertTrue(try store.backups[0].ledger(store.vault) == ledger)
+    }
+
+    /// Each file carries its own copy of the key, so the code works with whichever is left.
+    func testTheCodeWorksWithAnyOneFileLeft() throws {
+        let ledger = try fake()
+        try save(ledger)
+        let code = try keepCode()
+        // Made after the code was kept.
+        day = CalendarDay("2001-02-01")!
+        do { _ = try open() }
+        try FileManager.default.removeItem(at: folder.appending(path: KeyFile.name))
+        refused(.needsRecoveryCode) { _ = try open() }
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.removeItem(at: Backup.daily(CalendarDay("2001-01-31")!, in: folder).file)
+        refused(.needsRecoveryCode) { _ = try open() }
+        try LedgerStore.unlock(folder: folder, code: code, keeper: keeper)
+        refused(.missing) { _ = try open() }
+        let store = try LedgerStore.recover(from: .backup(LedgerStore.backups(in: folder)[0]), folder: folder, appID: appID, keeper: keeper) { self.day }
+        XCTAssertTrue(store.ledger == ledger)
+    }
+
+    func testANewCodeReplacesTheOldOneForTheLedger() throws {
+        try save(fake())
+        let old = try keepCode(), new = RecoveryCode()
+        do { XCTAssertTrue(try open().use(new)) }
+        XCTAssertTrue(try open().ledger == fake())
+        // Without the earlier backup and key file, only the ledger can answer.
+        try FileManager.default.removeItem(at: folder.appending(path: "Backups"))
+        try FileManager.default.removeItem(at: folder.appending(path: KeyFile.name))
+        refused(.wrongRecoveryCode) { try LedgerStore.unlock(folder: folder, code: old, keeper: keeper) }
+        XCTAssertNoThrow(try LedgerStore.unlock(folder: folder, code: new, keeper: keeper))
+    }
+
+    func testTheFirstCodeOpensBackupsMadeBeforeIt() throws {
+        let ledger = try fake()
+        try save(ledger)
+        let made = Date(timeIntervalSince1970: 978_307_200), daily = Backup.daily(day, in: folder)
+        try FileManager.default.setAttributes([.modificationDate: made], ofItemAtPath: daily.file.path)
+        let code = try keepCode()
+        XCTAssertEqual(daily.madeAt, made, "The list still shows when it was made")
+        for name in ["ledger.locked", "ledger.key"] { try FileManager.default.removeItem(at: folder.appending(path: name)) }
+        try LedgerStore.unlock(folder: folder, code: code, keeper: keeper)
+        XCTAssertTrue(try daily.ledger(vault()) == ledger)
+    }
+
+    func testABackupThatCannotGetTheFirstCodeIsReportedAndKept() throws {
+        try save(fake())
+        let store = try open(), backups = folder.appending(path: "Backups"), before = try Data(contentsOf: store.backups[0].file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: backups.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backups.path) }
+        XCTAssertFalse(try store.use(RecoveryCode()))
+        XCTAssertTrue(store.hasRecoveryCode)
+        XCTAssertEqual(try Data(contentsOf: store.backups[0].file), before)
+    }
+
+    /// An old code can still open an old backup, but using it must not stop the newer code from working.
+    func testUnlockingWithAnOldCodeKeepsTheNewOne() throws {
+        for losesKeyFile in [true, false] {
+            try tearDownWithError()
+            try setUpWithError()
+            try save(fake())
+            let old = try keepCode(), new = RecoveryCode(), other = FakeKeyKeeper()
+            do { XCTAssertTrue(try open().use(new)) }
+            if losesKeyFile { try FileManager.default.removeItem(at: folder.appending(path: KeyFile.name)) }
+            try LedgerStore.unlock(folder: folder, code: old, keeper: other)
+            do { try LedgerStore(folder: folder, appID: appID, keeper: other) { self.day }.change { try self.addPurchase(&$0) } }
+            XCTAssertNotNil(KeyFile(in: folder)?.vault(code: new))
+            let header = try XCTUnwrap(Vault.header(at: file))
+            XCTAssertNotNil(Vault(id: header.id, recovery: header.recovery, code: new))
+            XCTAssertNil(Vault(id: header.id, recovery: header.recovery, code: old))
+        }
+    }
+
+    func testACodeThatCannotBeSavedChangesNothing() throws {
+        try save(fake())
+        let old = try keepCode(), store = try open(), before = try snapshot()
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+        refused(.cannotSave) { _ = try store.use(RecoveryCode()) }
+        XCTAssertEqual(try snapshot(), before)
+        XCTAssertNotNil(KeyFile(in: folder)?.vault(code: old))
+    }
+
+    func testAnExportStartsAgainWhenTheKeyIsLost() throws {
+        let ledger = try fake(), other = FakeKeyKeeper()
+        try save(ledger)
+        let code = try keepCode(), export = try open().export(passphrase: phrase), before = try snapshot()
+        refused(.needsRecoveryCode) {
+            _ = try LedgerStore.recover(from: .backup(LedgerStore.backups(in: folder)[0]), folder: folder, appID: appID, keeper: other) { self.day }
+        }
+        XCTAssertEqual(try snapshot(), before)
+        do {
+            let store = try LedgerStore.recover(from: .export(export, passphrase: phrase), folder: folder, appID: appID, keeper: other) { self.day }
+            XCTAssertTrue(store.ledger == ledger)
+            XCTAssertFalse(store.hasRecoveryCode, "The new key needs its own code")
+            XCTAssertNil(store.backupProblem)
+        }
+        XCTAssertTrue(try LedgerStore(folder: folder, appID: appID, keeper: other) { self.day }.ledger == ledger)
+        // The old files were kept together, and their code still opens them.
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix("damaged-") }
+        XCTAssertEqual(names.count, 1)
+        let kept = folder.appending(path: try XCTUnwrap(names.first))
+        for (name, data) in before { XCTAssertEqual(try Data(contentsOf: kept.appending(path: name)), data) }
+        try LedgerStore.unlock(folder: kept, code: code, keeper: other)
+        XCTAssertTrue(try LedgerStore(folder: kept, appID: appID, keeper: other) { self.day }.ledger == ledger)
+    }
+
+    func testABackupWithAnotherKeyIsNeverReplaced() throws {
+        try save(fake())
+        let foreign = try Vault().lock(Data("Fake".utf8)), today = Backup.daily(day, in: folder)
+        try foreign.write(to: today.file)
+        let store = try open()
+        XCTAssertEqual(store.backupProblem, .cannotBackUp)
+        XCTAssertEqual(try Data(contentsOf: today.file), foreign)
+        refused(.lockedElsewhere) { try store.restore(today) }
+    }
+
+    func testAChipThatCannotBeUsedSavesNothing() throws {
+        struct Broken: KeyKeeper {
+            func lock(_ key: SymmetricKey, for id: Data) throws -> Data { Data() }
+            func unlock(_ locked: Data, for id: Data) throws -> SymmetricKey { throw StorageError.noChip }
+        }
+        refused(.noChip) { _ = try LedgerStore(folder: folder, appID: appID, keeper: Broken()) }
+        XCTAssertTrue(try snapshot().isEmpty)
+    }
+
+    func testTypedCodes() throws {
+        let code = RecoveryCode()
+        XCTAssertEqual(code.text.count, 29)
+        for typed in [code.text, code.text.lowercased(), code.text.replacingOccurrences(of: "-", with: " ") + "\n",
+                      code.text.replacingOccurrences(of: "0", with: "o").replacingOccurrences(of: "1", with: "l")] {
+            XCTAssertEqual(RecoveryCode(typed: typed), code)
+        }
+        for bad in ["", String(code.text.dropLast()), code.text + "A", "U" + code.text.dropFirst(), "é" + code.text.dropFirst()] { XCTAssertNil(RecoveryCode(typed: bad)) }
+        XCTAssertNotEqual(code, RecoveryCode())
+        XCTAssertFalse("\(code)".contains(code.text.prefix(4)))
     }
 
     // MARK: Encrypted export

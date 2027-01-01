@@ -32,6 +32,7 @@ Reviewed code crosses from left to right. Financial data never crosses back.
 
 - **Two separate apps.** Budgie Dev runs only on fake data. Budgie holds the real data. They have different app IDs, storage and iCloud spaces.
 - **Protected storage.** The real database stays in Budgie's app container. macOS [asks you before another app opens it](https://developer.apple.com/documentation/xcode/protecting-local-app-data-using-containers.md). Always answer no for your terminal, editor or Claude.
+- **Encrypted files.** The ledger and its backups are encrypted whenever they are on disk. See [Encryption](#encryption).
 - **No amounts or payees in logs, crash notes or error messages.** Problem reports use a redacted export.
 - **No analytics or third-party crash reporting.** Any network code sits in one small, separately reviewed module.
 - **Git ignores CSV, database and backup files,** and a pre-commit check rejects them.
@@ -172,9 +173,19 @@ Editing a locked line needs an explicit unlock. The app rechecks stored statemen
 
 Each side of a transfer clears separately, because the two banks post on different days.
 
+### Encryption
+
+The ledger and every backup are compressed, then encrypted with AES-256. The database is readable only in memory, and each save replaces the whole encrypted file. A random key does this.
+
+- **On this Mac,** the security chip (Secure Enclave) unlocks the key, so there is nothing to type. Copied to another Mac, the files can't be opened this way.
+- **Anywhere else,** a 24-character recovery code unlocks it. The app shows a code once and never saves it. Every encrypted file carries a copy of the key that only the code opens, so any one file and the code are enough. The first code is added to backups that already exist. Settings can make a new code later. Backups made before that keep the code they had, so a new code doesn't shut out someone who has the old one and an old backup.
+- **If this Mac can't unlock the ledger,** the app asks for the code or an encrypted export. It never starts an empty ledger in its place. Starting again from an export makes a new key and moves the old files into one folder.
+- **What it doesn't stop:** someone using your unlocked Mac, or a harmful app that gets into Budgie's container and asks the chip itself. The Keychain would also check which app is asking, but it refuses a rebuilt app with no Apple account behind it. The key can move there once the app is signed.
+- **Each device has its own key.** Sync sends records, not files, so devices never share one.
+
 ### Backup and export
 
-Backups exist from the first release, because iCloud sync arrives late and is not a backup. The app makes an automatic daily backup inside its own protected storage, plus a passphrase-encrypted export you can restore from. A plain CSV export is available with a warning. The last 30 daily backups are kept, and the last 5 made just before a restore. A copy from before each database upgrade is always kept. So is a daily backup dated after today, which means the clock was wrong. It is renamed, so the real day still gets its own. Backup, export and restore are in Settings, which opens in the main window from a link at the bottom of the sidebar. The list of backups shows when each was made. An export's suggested name is the ledger's name, date and time, such as `Fake Ledger-2001-01-31-165230.budgie`. The daily backup protects against mistakes, not a lost Mac, so the app reminds you to save an encrypted export elsewhere.
+Backups exist from the first release, because iCloud sync arrives late and is not a backup. The app makes an automatic daily backup inside its own protected storage, encrypted like the ledger, plus a passphrase-encrypted export you can restore from. A plain CSV export is available with a warning. The last 30 daily backups are kept, and the last 5 made just before a restore. A copy from before each database upgrade is always kept. So is a daily backup dated after today, which means the clock was wrong. It is renamed, so the real day still gets its own. Backup, export and restore are in Settings, which opens in the main window from a link at the bottom of the sidebar. The list of backups shows when each was made. An export's suggested name is the ledger's name, date and time, such as `Fake Ledger-2001-01-31-165230.budgie`. The daily backup protects against mistakes, not a lost Mac, so the app reminds you to save an encrypted export elsewhere.
 
 ## Budgeting
 

@@ -5,6 +5,10 @@ public enum StorageError: Error, Hashable, CaseIterable, Sendable {
     case inUse
     case damaged
     case missing
+    case needsRecoveryCode
+    case wrongRecoveryCode
+    case lockedElsewhere
+    case noChip
     case notDamaged
     case newerVersion
     case cannotSave
@@ -18,7 +22,7 @@ public enum StorageError: Error, Hashable, CaseIterable, Sendable {
 
     /// Whether starting again from a backup or export is the right answer. For anything else, such as
     /// the app already being open, the data is fine and must be left alone.
-    public var canRecover: Bool { self == .damaged || self == .missing }
+    public var canRecover: Bool { [.damaged, .missing, .needsRecoveryCode].contains(self) }
 
     public var message: String {
         switch self {
@@ -26,6 +30,10 @@ public enum StorageError: Error, Hashable, CaseIterable, Sendable {
         case .inUse: "The app is already open."
         case .damaged: "The saved data is damaged. Restore a backup or an encrypted export."
         case .missing: "The saved data is missing, though this app has saved data before. Restore a backup or an encrypted export."
+        case .needsRecoveryCode: "This Mac can't unlock the saved data. Try opening the app again first. If that doesn't help, enter your recovery code or restore an encrypted export."
+        case .wrongRecoveryCode: "That recovery code doesn't open this data."
+        case .lockedElsewhere: "This backup was locked with a different key."
+        case .noChip: "This Mac's security chip couldn't protect the data, so nothing was saved."
         case .notDamaged: "The saved data is fine, so nothing was replaced."
         case .newerVersion: "This data was saved by a newer version of the app."
         case .cannotSave: "The change couldn't be saved. Nothing was changed."

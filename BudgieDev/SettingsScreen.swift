@@ -94,6 +94,16 @@ private struct SavesSettings: View {
             }
 
             Section {
+                LabeledContent(model.hasRecoveryCode ? "Saved" : "Not saved yet") {
+                    TextButton("New Code…") { model.newRecoveryCode() }
+                }
+            } header: {
+                Text("Recovery Code")
+            } footer: {
+                Text("Opens your ledger and backups if this Mac can't unlock them, such as on a new Mac.")
+            }
+
+            Section {
                 if model.backups.isEmpty {
                     Text("No backups yet").foregroundStyle(theme.quiet)
                 }

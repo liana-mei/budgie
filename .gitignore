@@ -18,6 +18,7 @@ xcuserdata/
 *.db-*
 *.budgie
 *.backup
+*.locked*
 *.log
 .env*
 *.p8

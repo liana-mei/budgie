@@ -10,7 +10,8 @@ Update this file in the same pull request as the work. The spec says what each s
 - [x] Phase 1.4a: theme, account list, register
 - [x] Phase 1.4b: adding and editing accounts and transactions
 - [x] Phase 1.4c: categories: nesting, order, colors, Settings page
-- [ ] Phase 1.4d: CSV export, export reminder, starting over
+- [x] Phase 1.4d, first part: encrypted ledger and backups, recovery code
+- [ ] Phase 1.4d, second part: CSV export, export reminder, starting over
 - [ ] Phase 1.5: CSV import
 - [ ] Phase 1.6: reconciliation, scheduled transactions
 
@@ -19,7 +20,11 @@ Update this file in the same pull request as the work. The spec says what each s
 - Both apps use local signing with no Apple account. Decide on signing before real data goes in, because macOS may not recognise a rebuilt app as the same one.
 - The build review covers every build of Budgie, Debug included, which is stricter than the spec asks.
 - Inside Claude's sandbox, Swift packages, macros such as `@State`, and `xcodebuild test` don't work. Core is an Xcode module there, and `Package.swift` exists only so GitHub can run the Core tests.
-- Storage uses the SQLite built into macOS. The app holds the whole ledger in memory and saves each change before showing it.
+- Storage uses the SQLite built into macOS, only in memory. Each save encrypts the whole database and replaces `ledger.locked`, and the app shows a change only once it is saved.
+- A save of 30,000 fake transactions spends most of its time compressing, so check that first if saving ever feels slow.
+- The security chip can't be reached from Claude's sandbox or from tests, which use `FakeKeyKeeper`. After changing `SecurityChip.swift`, try it in Budgie Dev.
+- `BudgieDevApp.folder()` removes the unencrypted made-up data that earlier builds saved. Delete that code in the second part of step 1.4d.
+- Starting over should use the same way of setting old files aside as recovering from an export does when the key is lost.
 - The table of lines for searching isn't built yet. Add it when a screen needs it.
 - Only Budgie Dev may open and save files you pick. Give Budgie the same permission when it gets export and restore.
 - For step 1.4d: the plain CSV export with its warning, and the reminder to keep an encrypted export elsewhere.
@@ -46,12 +51,9 @@ Update this file in the same pull request as the work. The spec says what each s
 
 All are rare or small. None deletes a backup.
 
-Left as is by choice:
-
-- Restoring into an empty app doesn't make a backup until the next change or launch. If the ledger file is lost before then and no backup was ever made, the app opens empty with no warning.
-
 Open:
 
+- **A backup locked with a different key.** If someone copies one in under today's date, the app reports that it can't back up and leaves the file alone.
 - **Backups folder can't be read.** The app warns that backing up failed and won't restore over the current data, but the list in Settings still says there are no backups.
 - **Clock was ahead, app not used.** If nobody opens or changes anything between the clock being corrected and the misdated day arriving, that backup counts as the day's own and no new one is made. The date alone can't reveal this.
 - **Clock was ahead, renaming fails.** If the misdated backup can't be renamed until its day arrives, the warning clears and that day is skipped.

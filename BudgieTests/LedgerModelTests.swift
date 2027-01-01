@@ -5,7 +5,8 @@ import XCTest
 @MainActor
 final class LedgerModelTests: XCTestCase {
     private var folder: URL!
-    private var file: URL { folder.appending(path: "ledger.sqlite") }
+    private let keeper = FakeKeyKeeper()
+    private var file: URL { folder.appending(path: "ledger.locked") }
 
     override func setUp() async throws {
         folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -15,7 +16,9 @@ final class LedgerModelTests: XCTestCase {
     override func tearDown() async throws { try FileManager.default.removeItem(at: folder) }
 
     private func open(_ first: (() throws -> Ledger)? = { try FakeDataGenerator(seed: 1).year() }) -> LedgerModel {
-        LedgerModel(folder: folder, appID: "fake.app", ledgerName: "Fake Ledger", startingWith: first)
+        let model = LedgerModel(folder: folder, appID: "fake.app", ledgerName: "Fake Ledger", keeper: keeper, startingWith: first)
+        if model.recoveryCode != nil { model.putOffRecoveryCode() }
+        return model
     }
 
     func testOnlyAnEmptyLedgerIsFilled() throws {
@@ -110,5 +113,52 @@ final class LedgerModelTests: XCTestCase {
         XCTAssertNil(model.openingProblem)
         XCTAssertEqual(model.ledger, year)
         XCTAssertEqual(model.rows.count, year.register().count)
+    }
+
+    private func openOn(_ keeper: FakeKeyKeeper) -> LedgerModel {
+        LedgerModel(folder: folder, appID: "fake.app", ledgerName: "Fake Ledger", keeper: keeper)
+    }
+
+    func testTheCodeIsShownUntilItIsKept() throws {
+        do {
+            let model = openOn(keeper)
+            XCTAssertNotNil(model.recoveryCode)
+            XCTAssertTrue(model.isAsking)
+            model.putOffRecoveryCode()
+            XCTAssertNil(model.recoveryCode)
+            XCTAssertFalse(model.hasRecoveryCode)
+        }
+        do {
+            let model = openOn(keeper)
+            XCTAssertNotNil(model.recoveryCode, "Shown again the next time")
+            model.keepRecoveryCode()
+            XCTAssertTrue(model.hasRecoveryCode)
+            XCTAssertNil(model.notice)
+        }
+        XCTAssertNil(openOn(keeper).recoveryCode)
+    }
+
+    func testTheCodeUnlocksTheLedgerOnAnotherMac() throws {
+        let year = try FakeDataGenerator(seed: 1).year(), other = FakeKeyKeeper()
+        var code = ""
+        do {
+            let model = open()
+            model.newRecoveryCode()
+            code = try XCTUnwrap(model.recoveryCode).text
+            model.keepRecoveryCode()
+        }
+        let model = openOn(other)
+        XCTAssertEqual(model.openingProblem, .needsRecoveryCode)
+        XCTAssertNil(model.recoveryCode)
+        for (typed, problem) in [(RecoveryCode().text, StorageError.needsRecoveryCode), (code, nil)] {
+            model.ask(.unlock)
+            model.passphrase = typed
+            model.passphraseEntered()
+            XCTAssertEqual(model.openingProblem, problem)
+            XCTAssertEqual(model.notice, problem == nil ? nil : StorageError.wrongRecoveryCode.message)
+            model.notice = nil
+        }
+        XCTAssertEqual(model.ledger, year)
+        XCTAssertTrue(model.hasRecoveryCode)
     }
 }
