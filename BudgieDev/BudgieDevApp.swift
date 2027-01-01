@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct BudgieDevApp: App {
     @StateObject private var model = LedgerModel(
-        folder: folder(), appID: AppIdentity.budgieDev.appID, ledgerName: "Fake Ledger",
+        folder: Startup.storage(for: .budgieDev).folder, appID: AppIdentity.budgieDev.appID, ledgerName: "Fake Ledger",
         startingWith: { try FakeDataGenerator(seed: 1).year() })
 
     var body: some Scene {
@@ -28,16 +28,5 @@ struct BudgieDevApp: App {
                     .disabled(model.openingProblem != nil)
             }
         }
-    }
-
-    /// Earlier builds saved made-up data unlocked. It is removed rather than converted, so the app starts again with new made-up data.
-    private static func folder() -> URL {
-        let folder = Startup.storage(for: .budgieDev).folder, files = FileManager.default
-        let ledger = "ledger.sqlite"
-        if let names = try? files.contentsOfDirectory(atPath: folder.path), names.contains(ledger) {
-            // The ledger goes last, so stopping partway finishes the next time.
-            for name in names.filter({ $0 != ledger }) + [ledger] { try? files.removeItem(at: folder.appending(path: name)) }
-        }
-        return folder
     }
 }

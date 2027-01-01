@@ -11,25 +11,19 @@ Update this file in the same pull request as the work. The spec says what each s
 - [x] Phase 1.4b: adding and editing accounts and transactions
 - [x] Phase 1.4c: categories: nesting, order, colors, Settings page
 - [x] Phase 1.4d, first part: encrypted ledger and backups, recovery code
-- [ ] Phase 1.4d, second part: export reminder, starting over
+- [ ] Phase 1.4d, second part: export reminder, starting over (put off, see "For later")
 - [ ] Phase 1.5: CSV import
 - [ ] Phase 1.6: reconciliation, scheduled transactions
 
 ## Notes for the next session
 
-- Both apps use local signing with no Apple account. Decide on signing before real data goes in, because macOS may not recognise a rebuilt app as the same one.
 - The build review covers every build of Budgie, Debug included, which is stricter than the spec asks.
 - Inside Claude's sandbox, Swift packages, macros such as `@State`, and `xcodebuild test` don't work. Core is an Xcode module there, and `Package.swift` exists only so GitHub can run the Core tests.
 - Storage uses the SQLite built into macOS, only in memory. Each save encrypts the whole database and replaces `ledger.locked`, and the app shows a change only once it is saved.
 - A save of 30,000 fake transactions spends most of its time compressing, so check that first if saving ever feels slow.
 - The security chip can't be reached from Claude's sandbox or from tests, which use `FakeKeyKeeper`. After changing `SecurityChip.swift`, try it in Budgie Dev.
-- `BudgieDevApp.folder()` removes the unencrypted made-up data that earlier builds saved. Delete that code in the second part of step 1.4d.
-- Starting over should use the same way of setting old files aside as recovering from an export does when the key is lost.
 - The table of lines for searching isn't built yet. Add it when a screen needs it.
 - Only Budgie Dev may open and save files you pick. Give Budgie the same permission when it gets export and restore.
-- For step 1.4d: the reminder to keep an encrypted export elsewhere.
-- Plain CSV export is put off, with no step chosen for it yet.
-- For step 1.4d: if the ledger is missing and there is no backup or export to restore, the app has no way to start over. Add one that asks first and keeps the old files.
 - Azeret Mono isn't bundled with the app, because the scan refuses font files. The iPhone app will need it bundled.
 - The register is built from its own rows, not a standard Mac table, so typing and tabbing stay under its control. Column widths are kept separately for each kind of register. Columns can be wider than the window, and then the register scrolls sideways. The list also runs under the sidebar, so test register layout beside one.
 - Dates are shown and typed in the format chosen in Settings. Saved data and file names always use `yyyy-mm-dd`.
@@ -47,21 +41,39 @@ Update this file in the same pull request as the work. The spec says what each s
 - Both apps are left out of test builds on purpose. Xcode gives an app built for testing permission to read the whole disk.
 - For Phase 2: a tracking account can pay for something in an ordinary spending category, such as interest on a loan. No budget cash moves, so the budget math must leave these out.
 - For Phase 6: the spec keeps and flags a transaction that one device deletes while another edits it. Nothing flags that yet.
+- A few tests use made-up dates in 2000, one of them to test a leap day. The spec says fake dates should be in 2001.
 
-## Known backup and export cases still open
+## For later: saving, backups and exports
 
-All are rare or small. None deletes a backup.
+Put off on 2027-01-01 to work on other parts first. Nothing here blocks step 1.5.
 
-Open:
+### Before real data goes in
 
-- **An old key file can bring back an old recovery code. Fix before real data goes in.** If only `ledger.key` is restored from an older copy, the next save puts the older code back into the ledger, and the newest code stops opening it. The app still says a code is saved. The same may follow if saving a new code fails and putting the old key file back fails too. To fix it, store a number with each locked copy of the key, raise it with every new code, and always keep the highest. This changes the file format, so Budgie Dev has to start again.
+- **Signing.** Both apps use local signing with no Apple account. Decide on signing before real data goes in, because macOS may not recognise a rebuilt app as the same one. A signed app could also keep its key in the Keychain, which checks which app is asking. The security chip doesn't.
+- **An old key file can bring back an old recovery code.** If only `ledger.key` is restored from an older copy, the next save puts the older code back into the ledger, and the newest code stops opening it. The app still says a code is saved. The same may follow if saving a new code fails and putting the old key file back fails too. To fix it, store a number with each locked copy of the key, raise it with every new code, and always keep the highest. This changes the file format, so Budgie Dev's made-up data has to be cleared and made again.
+- **Starting over.** If the ledger can't be opened and there is no backup, code or export, the app has no way to start again. Add a button to that screen only. It asks first, sets the old files aside the way recovering from an export does when the key is lost, and makes a new key and recovery code. Budgie Dev gets new made-up data.
+- **Export reminder.** A quiet line above Settings in the sidebar when there has been no encrypted export for 30 days and something has changed since the last one. Clicking it opens Saves, which also shows the date of the last export.
+- **Backups folder copied without its file dates.** The list shows when the files were copied, not when they were made. The right day is still in each file name.
+
+### Features
+
+- **Plain CSV export,** with a warning that anyone can read the file and that it can't be restored. One row for each category in a split, and one for each account in a transfer. Columns are Date, Account, Payee, Category, Memo and Amount. Names that start with a symbol such as `=` must be made safe for spreadsheets.
+- **Fewer backups on the iPhone,** perhaps 5, because each one is a full copy.
+
+### Small or rare cases
+
+None of these deletes a backup.
+
+- **A backup that can't be given the first recovery code** isn't tried again. The message says it still opens on this Mac, which isn't true if it is damaged.
 - **A backup locked with a different key.** If someone copies one in under today's date, the app reports that it can't back up and leaves the file alone.
 - **Backups folder can't be read.** The app warns that backing up failed and won't restore over the current data, but the list in Settings still says there are no backups.
 - **Clock was ahead, app not used.** If nobody opens or changes anything between the clock being corrected and the misdated day arriving, that backup counts as the day's own and no new one is made. The date alone can't reveal this.
 - **Clock was ahead, renaming fails.** If the misdated backup can't be renamed until its day arrives, the warning clears and that day is skipped.
 - **Clock was behind.** Every daily backup dated after the wrong date is renamed as possibly misdated. They are kept forever and don't count towards the 30. Flying west across midnight can do this to one backup.
-- **Backups folder copied without its file dates.** The list shows when the files were copied, not when they were made. The right day is still in each file name. Fix before real data goes in.
 - **Two backups made in the same minute for the same reason** look the same in the list, because it doesn't show seconds.
 - **VoiceOver** reads a backup's time on its Restore button, but not its reason.
 - **Ledger names in export file names.** Handle blank or very long names, line breaks and a leading dot before ledgers can be named.
-- **A few tests** use made-up dates in 2000, one of them to test a leap day. The spec says fake dates should be in 2001.
+
+## Ideas not decided yet
+
+- **Open source:** choose a license, and write short pages on privacy, reporting security problems and contributing with fake data only.
