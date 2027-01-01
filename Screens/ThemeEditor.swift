@@ -9,6 +9,8 @@ final class ThemeEditor: ObservableObject {
     @Published private(set) var pick: ThemePick
     /// The color being changed.
     @Published private(set) var open: Dot?
+    /// Which colors the preview shows. Nil until one is picked.
+    @Published var previewsDark: Bool?
     /// What is in the name box while it can't be used, such as when it is empty.
     @Published private(set) var typedName: String?
     @Published private(set) var problem: String?
@@ -96,8 +98,11 @@ final class ThemeEditor: ObservableObject {
     /// Puts the last name that worked back in the box.
     func finishName() { (typedName, problem) = (nil, nil) }
 
-    /// Opens a color, or closes it if it is open.
-    func toggle(_ dot: Dot) { open = open == dot ? nil : dot }
+    /// Opens a color and shows its side in the preview, or closes it if it is open.
+    func toggle(_ dot: Dot) {
+        open = open == dot ? nil : dot
+        if open != nil { previewsDark = dot.isDark }
+    }
 
     func hex(_ dot: Dot) -> UInt32 { dot.isDark ? shown[dot.part].dark : shown[dot.part].light }
 

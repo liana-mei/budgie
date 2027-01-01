@@ -1,52 +1,44 @@
 import BudgieCore
 import SwiftUI
 
-/// A made-up register in the theme's light colors, with its dark ones below a slanted line.
+/// A made-up register in the theme's light or dark colors, whichever the app itself is using.
 struct ThemePreview: View {
     @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var scheme
+    @ObservedObject var editor: ThemeEditor
+
+    private var isDark: Bool { editor.previewsDark ?? (scheme == .dark) }
 
     var body: some View {
-        // Takes the space it is given and cuts off the rest, so it never makes the window taller.
-        GeometryReader { space in
-            let rows = PreviewRows(height: space.size.height, theme: theme)
-            PreviewPage(size: space.size, rows: rows.count, selected: 0).environment(\.theme, theme.showing(\.light))
-            PreviewPage(size: space.size, rows: rows.count, selected: rows.count - 1).environment(\.theme, theme.showing(\.dark))
-                .clipShape(LowerPart(right: rows.middle, left: min(rows.middle + space.size.height * 0.2, space.size.height * 0.9)))
+        VStack(spacing: 10) {
+            HStack(spacing: 20) {
+                side("Light", false)
+                side("Dark", true)
+            }
+            // Takes the space it is given and cuts off the rest, so it never makes the window taller.
+            GeometryReader { space in
+                PreviewPage(size: space.size).environment(\.theme, theme.showing(isDark ? \.dark : \.light))
+            }
+            .clipShape(.rect(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(theme.line) }
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Preview of the theme's \(isDark ? "dark" : "light") colors")
         }
-        .clipShape(.rect(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(theme.line) }
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Preview of the theme in light and dark")
     }
-}
 
-/// The whole rows that fit, and where half of them end. Both halves then show money in and money out at any size.
-private struct PreviewRows {
-    let count: Int
-    let middle: CGFloat
-
-    @MainActor init(height: CGFloat, theme: Theme) {
-        // About what the banner, title and column names take up.
-        let top = 50 + theme.scaled(62), row = theme.scaled(26) + 1
-        count = max(4, Int((height - top) / row))
-        middle = top + row * CGFloat(count / 2)
-    }
-}
-
-/// Everything below a line between two heights, one on each edge.
-private struct LowerPart: Shape {
-    let right: CGFloat
-    let left: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        Path {
-            $0.move(to: CGPoint(x: rect.maxX, y: right))
-            $0.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-            $0.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-            $0.addLine(to: CGPoint(x: rect.minX, y: left))
-            $0.closeSubpath()
+    private func side(_ name: String, _ dark: Bool) -> some View {
+        Button { editor.previewsDark = dark } label: {
+            Text(name)
+                .font(theme.body)
+                .foregroundStyle(dark == isDark ? theme.accent : theme.quiet)
+                .padding(.vertical, 4)
+                .overlay(alignment: .bottom) { if dark == isDark { Rectangle().fill(theme.accent).frame(height: 2) } }
+                .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Preview \(name)")
+        .accessibilityAddTraits(dark == isDark ? .isSelected : [])
     }
 }
 
@@ -61,8 +53,6 @@ private struct PreviewPage: View {
     @Environment(\.theme) private var theme
     @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     let size: CGSize
-    let rows: Int
-    let selected: Int
 
     private var sidebarWidth: CGFloat { min(theme.scaled(130), (size.width * 0.3).rounded()) }
 
@@ -105,12 +95,12 @@ private struct PreviewPage: View {
             Text("Banner").font(theme.body).foregroundStyle(theme.quiet).frame(maxWidth: .infinity).padding(8).background(theme.banner)
             Text("Checking").font(theme.title).foregroundStyle(theme.text).padding(14)
             row { Text("Category") } amount: { Text("Amount") }.foregroundStyle(theme.quiet)
-            // One more, cut off by the edge, so there is no gap.
-            ForEach(0...rows, id: \.self) { index in
+            // Enough to fill the tallest preview.
+            ForEach(0..<20, id: \.self) { index in
                 let money = Self.samples[index % 2]
                 line
                 row { category(Self.categories[index % Self.categories.count]) } amount: { Text(money.dollars).foregroundStyle(theme.money(money.cents)) }
-                    .background(index == selected ? theme.selection : theme.page)
+                    .background(index == 2 ? theme.selection : theme.page)
             }
             line
             Spacer(minLength: 0)

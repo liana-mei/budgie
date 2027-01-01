@@ -60,7 +60,7 @@ private struct DisplaySettings: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             form.frame(minWidth: 340, maxWidth: theme.scaled(410))
-            ThemePreview()
+            ThemePreview(editor: editor)
                 .frame(minWidth: 260, maxWidth: .infinity, maxHeight: theme.scaled(560))
                 .padding([.vertical, .trailing], 20)
         }

@@ -55,9 +55,11 @@ final class OwnThemesTests: XCTestCase {
         XCTAssertEqual(theme.baseSize, 15)
         XCTAssertNotEqual(nord.accentShade, theme.accentShade)
 
+        XCTAssertEqual(editor.previewsDark, false)
         editor.toggle(accent)
         XCTAssertNil(editor.open)
-        editor.toggle(accent)
+        editor.toggle(.init(part: .accent, isDark: true))
+        XCTAssertEqual(editor.previewsDark, true, "The preview shows the color being changed")
         editor.choose(.ready(.nord))
         XCTAssertNil(editor.open)
         XCTAssertEqual(editor.own.all.count, 1, "Your copy stays")
