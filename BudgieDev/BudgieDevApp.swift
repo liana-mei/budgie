@@ -6,7 +6,7 @@ struct BudgieDevApp: App {
     @StateObject private var model = LedgerModel(
         folder: Startup.storage(for: .budgieDev).folder, appID: AppIdentity.budgieDev.appID, ledgerName: "Fake Ledger",
         importMessage: "Fake data only. Never choose a file from your bank.",
-        startingWith: { try FakeDataGenerator(seed: 1).year(through: .today()) })
+        startingWith: { try FakeDataGenerator(seed: 1).recentYear(.today()) })
 
     var body: some Scene {
         Window("Budgie Dev", id: "main") {

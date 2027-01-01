@@ -32,6 +32,11 @@ struct FakeDataGenerator: Sendable {
 
     let seed: UInt64
 
+    /// For Budgie Dev. This month always has at least its first half, so there is something to budget even on the 1st.
+    func recentYear(_ today: CalendarDay) throws(LedgerError) -> Ledger {
+        try year(through: max(today, CalendarDay(year: today.year, month: today.month, day: 15)!))
+    }
+
     /// Every month has the same budget, pay, rent, a split purchase, a refund, a card payment, an investment and a new
     /// brokerage balance. It also has two identical coffees on one day, because imports must keep both.
     /// It covers the twelve months up to `today`. Only Budgie Dev moves it out of 2001, while it runs.

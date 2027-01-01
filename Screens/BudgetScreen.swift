@@ -66,7 +66,12 @@ struct BudgetScreen: View {
                 }
             }
             HStack(spacing: 24) {
-                ForEach(BudgetEditor.Span.allCases) { span($0) }
+                ForEach(BudgetEditor.Span.allCases) { span in tab(span.rawValue, isChosen: span == editor.span) { editor.choose(span) } }
+                if editor.span != .month {
+                    Rectangle().fill(theme.line).frame(width: 1, height: theme.scaled(16))
+                    tab("By Month", isChosen: !editor.isTotal) { editor.addUp(false) }
+                    tab("Total", isChosen: editor.isTotal) { editor.addUp(true) }
+                }
                 Spacer()
                 if let problem = editor.problem { Text(problem).font(theme.body).foregroundStyle(theme.moneyOut).lineLimit(1) }
             }
@@ -84,10 +89,9 @@ struct BudgetScreen: View {
         .accessibilityLabel(name)
     }
 
-    private func span(_ choice: BudgetEditor.Span) -> some View {
-        let isChosen = choice == editor.span
-        return Button { editor.choose(choice) } label: {
-            Text(choice.rawValue)
+    private func tab(_ name: String, isChosen: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(name)
                 .font(theme.body)
                 .foregroundStyle(isChosen ? theme.accent : theme.quiet)
                 .padding(.vertical, 8)
@@ -110,7 +114,7 @@ struct BudgetScreen: View {
                         // Nothing to see. It gives each month a place to scroll to.
                         HStack(spacing: 0) {
                             Rectangle().fill(theme.clear).frame(width: widths.name)
-                            ForEach(sheet.months, id: \.self) { Rectangle().fill(theme.clear).frame(width: widths.month).id($0) }
+                            ForEach(sheet.columns, id: \.self) { Rectangle().fill(theme.clear).frame(width: widths.month).id($0) }
                         }
                         .frame(height: 4)
                         .accessibilityHidden(true)
@@ -129,20 +133,20 @@ struct BudgetScreen: View {
                 }
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { scrolled.x = $1 }
                 .onAppear { showNow(sheet, scroll) }
-                .onChange(of: sheet.months) { showNow(sheet, scroll) }
+                .onChange(of: sheet.columns) { showNow(sheet, scroll) }
             }
         }
     }
 
     /// This month at the right, with the ones before it beside it.
     private func showNow(_ sheet: BudgetSheet, _ scroll: ScrollViewProxy) {
-        let month = sheet.months.contains(editor.thisMonth) ? editor.thisMonth : sheet.months.last
+        let column = sheet.columns.first { $0.month == editor.thisMonth } ?? sheet.columns.last
         // After the new months have been laid out.
-        if let month { DispatchQueue.main.async { scroll.scrollTo(month, anchor: .topTrailing) } }
+        if let column { DispatchQueue.main.async { scroll.scrollTo(column, anchor: .topTrailing) } }
     }
 
     private func row(_ line: BudgetSheet.Line, _ sheet: BudgetSheet, _ widths: BudgetWidths) -> some View {
-        BudgetLineRow(line: line, months: sheet.months, widths: widths, look: look, open: editor.open.flatMap { $0.target == line.target ? $0 : nil },
+        BudgetLineRow(line: line, columns: sheet.columns, widths: widths, look: look, open: editor.open.flatMap { $0.target == line.target ? $0 : nil },
                       editor: editor, scrolled: scrolled).equatable()
     }
 
@@ -159,7 +163,7 @@ struct BudgetScreen: View {
                 .background(theme.page)
             }
             .zIndex(1)
-            ForEach(sheet.months, id: \.self) { _ in BudgetColumnNames(widths: widths, middle: "Activity") }
+            ForEach(sheet.columns, id: \.self) { _ in BudgetColumnNames(widths: widths, middle: "Activity") }
         }
         .padding(.top, 20)
         .padding(.bottom, 4)
@@ -170,7 +174,7 @@ struct BudgetScreen: View {
 private struct BudgetLineRow: View, Equatable {
     @Environment(\.theme) private var theme
     let line: BudgetSheet.Line
-    let months: [BudgetMonth]
+    let columns: [BudgetSheet.Column]
     let widths: BudgetWidths
     let look: CategoryLook
     /// The box being typed in, if it is in this row.
@@ -180,32 +184,49 @@ private struct BudgetLineRow: View, Equatable {
     let scrolled: SidewaysScroll
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.line == b.line && a.months == b.months && a.widths == b.widths && a.look == b.look && a.open == b.open
+        a.line == b.line && a.columns == b.columns && a.widths == b.widths && a.look == b.look && a.open == b.open
     }
 
     var body: some View {
         HStack(spacing: 0) {
             Pinned(scrolled: scrolled) { name }.zIndex(1)
-            ForEach(Array(months.enumerated()), id: \.element) { index, month in
-                let amounts = line.amounts[index]
+            ForEach(Array(columns.enumerated()), id: \.element) { index, column in
+                let amounts = line.amounts[index], when = column.month?.title ?? "Total"
                 HStack(spacing: widths.gap) {
-                    assigned(amounts.assigned, month)
-                    amount(line.isCard ? -amounts.spent : amounts.spent, isQuiet: true)
-                        .accessibilityLabel("\(line.isCard ? "Activity" : "Spent"), \(month.title)")
-                        .accessibilityValue((line.isCard ? -amounts.spent : amounts.spent).dollars)
-                    amount(amounts.available, isQuiet: false)
-                        .accessibilityLabel("Available, \(month.title)")
-                        .accessibilityValue(amounts.available.dollars)
+                    if column.isBudgeted {
+                        assigned(amounts.assigned, column.month, when)
+                    } else {
+                        nothing(widths.assigned)
+                    }
+                    if column.isBudgeted || !line.isCard {
+                        amount(line.isCard ? -amounts.spent : amounts.spent, isQuiet: true)
+                            .accessibilityLabel("\(line.isCard ? "Activity" : "Spent"), \(when)")
+                            .accessibilityValue((line.isCard ? -amounts.spent : amounts.spent).dollars)
+                    } else {
+                        nothing(widths.amount)
+                    }
+                    if column.isBudgeted {
+                        amount(amounts.available, isQuiet: false)
+                            .accessibilityLabel("Available, \(when)")
+                            .accessibilityValue(amounts.available.dollars)
+                    } else {
+                        nothing(widths.amount)
+                    }
                 }
                 .padding(.trailing, widths.edge)
                 .frame(width: widths.month, height: theme.scaled(28), alignment: .trailing)
-                .overlay(alignment: .leading) { if months.count > 1 { Rectangle().fill(theme.line).frame(width: 1) } }
+                .overlay(alignment: .leading) { if columns.count > 1 { Rectangle().fill(theme.line).frame(width: 1) } }
             }
         }
         .frame(height: theme.scaled(28))
         .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1).opacity(0.5).accessibilityHidden(true) }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(line.name)
+        .accessibilityLabel(line.fullName)
+    }
+
+    /// Before the budget started.
+    private func nothing(_ width: CGFloat) -> some View {
+        Rectangle().fill(theme.clear).frame(width: width, height: 1).accessibilityHidden(true)
     }
 
     private var name: some View {
@@ -229,12 +250,12 @@ private struct BudgetLineRow: View, Equatable {
     }
 
     @ViewBuilder
-    private func assigned(_ money: Money, _ month: BudgetMonth) -> some View {
-        if let target = line.target {
+    private func assigned(_ money: Money, _ month: BudgetMonth?, _ when: String) -> some View {
+        if let target = line.target, let month {
             let slot = BudgetSlot(target, month)
             Group {
                 if open == slot {
-                    AssignedBox(editor: editor, name: "Assigned, \(line.name), \(month.title)")
+                    AssignedBox(editor: editor, name: "Assigned, \(line.fullName), \(when)")
                         .padding(.horizontal, 3)
                         .frame(height: theme.scaled(22))
                         .background { RoundedRectangle(cornerRadius: 5).fill(theme.page) }
@@ -248,7 +269,7 @@ private struct BudgetLineRow: View, Equatable {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Assigned, \(month.title)")
+                    .accessibilityLabel("Assigned, \(when)")
                     .accessibilityValue(money.dollars)
                 }
             }
@@ -257,7 +278,7 @@ private struct BudgetLineRow: View, Equatable {
             amount(money, isQuiet: true)
                 .padding(.trailing, BudgetWidths.inset)
                 .frame(width: widths.assigned, alignment: .trailing)
-                .accessibilityLabel("Assigned, \(month.title)")
+                .accessibilityLabel("Assigned, \(when)")
                 .accessibilityValue(money.dollars)
         }
     }
@@ -304,7 +325,7 @@ struct BudgetWidths: Equatable {
     private let count: Int
 
     init(_ sheet: BudgetSheet, visible: CGFloat, _ theme: Theme) {
-        self.init(months: sheet.months.count, visible: visible, longest: theme.amountWidth(max(9, sheet.longestAmount)), scale: theme.scale)
+        self.init(months: sheet.columns.count, visible: visible, longest: theme.amountWidth(max(9, sheet.longestAmount)), scale: theme.scale)
     }
 
     init(months: Int, visible: CGFloat, longest: CGFloat, scale: CGFloat) {
@@ -336,12 +357,17 @@ private struct BudgetColumnNames: View {
     @Environment(\.theme) private var theme
     let widths: BudgetWidths
     let middle: String
+    /// For a total, the month that what is left comes from.
+    var availableAsOf: BudgetMonth?
 
     var body: some View {
         HStack(spacing: widths.gap) {
             name("Assigned").padding(.trailing, BudgetWidths.inset).frame(width: widths.assigned, alignment: .trailing)
             name(middle)
             name("Available")
+                .overlay(alignment: .leading) {
+                    if let availableAsOf { HoverNote(text: "What is left at the end of \(availableAsOf.title).", isWarning: false) }
+                }
         }
         .padding(.trailing, widths.edge)
         .frame(width: widths.month, alignment: .trailing)
@@ -370,12 +396,12 @@ private struct BudgetHeadings: View {
                 .background(theme.page)
                 .zIndex(1)
             HStack(spacing: 0) {
-                ForEach(sheet.months, id: \.self) { month in
+                ForEach(sheet.columns, id: \.self) { column in
                     VStack(alignment: .trailing, spacing: 4) {
-                        if sheet.months.count > 1 {
+                        if sheet.columns.count > 1, let month = column.month {
                             Text(month.title).font(theme.body).foregroundStyle(theme.accent).lineLimit(1).padding(.trailing, widths.edge)
                         }
-                        BudgetColumnNames(widths: widths, middle: "Spent")
+                        BudgetColumnNames(widths: widths, middle: "Spent", availableAsOf: sheet.availableAsOf)
                     }
                 }
             }

@@ -50,7 +50,7 @@ Update this file in the same pull request as the work. The spec says what each s
 - Uncategorized money coming in stays in the Uncategorized row, where it can hide uncategorized spending. A note on that row says so.
 - `BudgetSheet` works out what the Budget screen lists, and `BudgetEditor` handles its months and typing. Only the row being typed in is drawn again, because twelve months of many categories is slow to draw.
 - A refund on one card, with unfunded spending on another, can show a negative amount set aside for the first card.
-- Budgie Dev's made-up data ends today. Start Over in the Saves tab of its Settings replaces an older fake ledger, after backing it up. Tests keep using 2001.
+- Budgie Dev's made-up data ends today, or on the 15th if today is earlier, so some of it can be dated ahead. Start Over in the Saves tab of its Settings replaces an older fake ledger, after backing it up. Tests keep using 2001.
 - The search box is the app's own, because the Mac's built-in one always keeps a wide gap between itself and the buttons beside it.
 - For later: moving money from one category to another in one step.
 - The sidebar is laid out by `SidebarLayout`, not the Mac's split view, which floats it in a panel with a gap around it. The register no longer runs under it in the app, but one of its tests still covers that.

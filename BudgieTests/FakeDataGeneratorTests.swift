@@ -52,6 +52,14 @@ final class FakeDataGeneratorTests: XCTestCase {
         }
     }
 
+    func testTheRecentYearAlwaysHasHalfAMonth() throws {
+        for (today, last) in [("2001-03-01", "2001-03-15"), ("2001-03-28", "2001-03-28")] {
+            let days = try FakeDataGenerator(seed: 1).recentYear(CalendarDay(today)!).transactions.values.map(\.date)
+            XCTAssertEqual(days.max(), CalendarDay(last))
+            XCTAssertGreaterThan(days.filter { $0 >= CalendarDay("2001-03-01")! }.count, 8)
+        }
+    }
+
     func testSizeCanBeChosen() throws {
         let fixed = try FakeDataGenerator(seed: 1).year(purchasesPerMonth: 0).transactions.count
         XCTAssertEqual(try FakeDataGenerator(seed: 1).year(purchasesPerMonth: 100).transactions.count, fixed + 1_200)

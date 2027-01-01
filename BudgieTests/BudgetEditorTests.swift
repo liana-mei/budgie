@@ -56,8 +56,8 @@ final class BudgetEditorTests: XCTestCase {
             try desk.ledger.assign(Money(cents: cents), to: desk.slot(category, "2001-02"))
         }
         desk.editor.choose(.threeMonths)
-        XCTAssertEqual(desk.editor.sheet?.months.map(\.text), ["2001-01", "2001-02", "2001-03"])
-        XCTAssertEqual(desk.editor.sheet?.categories.map(\.name), ["Fake Food", "Fake Food only", "Fake Dining", "Fake Groceries"])
+        XCTAssertEqual(desk.editor.sheet?.columns.map(\.month?.text), ["2001-01", "2001-02", "2001-03"])
+        XCTAssertEqual(desk.editor.sheet?.categories.map(\.name), ["Fake Food", "Fake Dining", "Fake Groceries", "Other"])
         XCTAssertEqual(desk.editor.sheet?.categories.map(\.depth), [0, 1, 1, 1])
         let total = try XCTUnwrap(desk.line(.total(desk.food.id))), own = try XCTUnwrap(desk.line(.category(desk.food.id)))
         XCTAssertEqual(total.amounts[1], .init(assigned: Money(cents: 4_000), spent: Money(cents: 6_000), available: Money(cents: -2_000)))
@@ -72,9 +72,54 @@ final class BudgetEditorTests: XCTestCase {
         try desk.ledger.add(unused)
         try desk.ledger.setArchived(true, desk.food.id)
         desk.editor.choose(.threeMonths)
-        XCTAssertEqual(desk.editor.sheet?.categories.map(\.name), ["Fake Food", "Fake Food only", "Fake Dining", "Fake Groceries"])
+        XCTAssertEqual(desk.editor.sheet?.categories.map(\.name), ["Fake Food", "Fake Dining", "Fake Groceries", "Other"])
         desk.editor.choose(.month)
         XCTAssertEqual(desk.editor.sheet?.categories.count, 0, "Nothing is left in March")
+    }
+
+    func testOtherIsListedOnlyWhenUsedOrHoldingMoney() throws {
+        let desk = try Desk(), other = BudgetSheet.Line.ID.category(desk.food.id)
+        desk.editor.refresh()
+        XCTAssertNil(desk.line(other), "Nothing in March")
+        desk.editor.choose(.threeMonths)
+        XCTAssertNotNil(desk.line(other), "Used in February")
+        desk.editor.choose(.month)
+        // Used, even though it comes to nothing.
+        try desk.spend("2001-03-02", desk.checking, desk.food, 400)
+        try desk.spend("2001-03-03", desk.checking, desk.food, -400)
+        desk.editor.refresh()
+        XCTAssertEqual(desk.line(other)?.fullName, "Fake Food, Other")
+        desk.editor.goForward()
+        XCTAssertNil(desk.line(other))
+        try desk.ledger.assign(Money(cents: 100), to: desk.slot(desk.food))
+        desk.editor.refresh()
+        XCTAssertNotNil(desk.line(other), "Money is left from March")
+    }
+
+    func testMonthsBeforeTheBudgetShowOnlySpending() throws {
+        let desk = try Desk()
+        desk.ledger.resetBudget(from: BudgetMonth("2001-03")!)
+        desk.editor.choose(.threeMonths)
+        XCTAssertEqual(desk.editor.sheet?.columns.map(\.isBudgeted), [false, false, true])
+        XCTAssertEqual(desk.line(.total(desk.food.id))?.amounts, [.init(), .init(spent: Money(cents: 6_000)), .init()])
+        XCTAssertEqual(desk.editor.sheet?.slots(in: BudgetMonth("2001-02")!), [])
+        XCTAssertFalse(desk.editor.canGoBack)
+    }
+
+    func testMonthsCanBeAddedUp() throws {
+        let desk = try Desk(), editor = desk.editor
+        try desk.ledger.assign(Money(cents: 2_500), to: desk.slot(desk.groceries, "2001-02"))
+        for (month, cents) in [("2001-03", 1_000), ("2001-06", 700)] { try desk.ledger.assign(Money(cents: cents), to: desk.slot(desk.groceries, month)) }
+        editor.choose(.year)
+        editor.addUp(true)
+        XCTAssertEqual(editor.sheet?.columns.count, 1)
+        XCTAssertEqual(editor.sheet?.availableAsOf, BudgetMonth("2001-03"))
+        XCTAssertEqual(desk.line(.category(desk.groceries.id))?.amounts,
+                       [.init(assigned: Money(cents: 4_200), spent: Money(cents: 2_000), available: Money(cents: 1_500))])
+        XCTAssertEqual(editor.sheet?.slots(in: editor.thisMonth), [], "A total can't be typed into")
+        editor.choose(.month)
+        XCTAssertNil(editor.sheet?.availableAsOf, "One month is never added up")
+        XCTAssertFalse(editor.sheet?.slots(in: editor.thisMonth).isEmpty ?? true)
     }
 
     func testUncategorizedIsListedUntilSorted() throws {
@@ -95,6 +140,16 @@ final class BudgetEditorTests: XCTestCase {
         try desk.ledger.assign(Money(cents: 3_000), to: BudgetSlot(.card(desk.card.id), BudgetMonth("2001-03")!))
         desk.editor.refresh()
         XCTAssertEqual(desk.line(.card(desk.card.id))?.shortfall, .zero)
+    }
+
+    func testATotalUsesOneMonthForACardsMoneyAndItsWarning() throws {
+        let desk = try Desk(), editor = desk.editor
+        try desk.ledger.assign(Money(cents: 3_000), to: BudgetSlot(.card(desk.card.id), BudgetMonth("2001-06")!))
+        editor.choose(.year)
+        XCTAssertEqual(desk.line(.card(desk.card.id))?.shortfall, .zero, "Covered by the end of the year")
+        editor.addUp(true)
+        XCTAssertEqual(desk.line(.card(desk.card.id))?.amounts.first?.available, .zero)
+        XCTAssertEqual(desk.line(.card(desk.card.id))?.shortfall, Money(cents: 3_000))
     }
 
     func testReadyToAssignIsAlwaysTodays() throws {
@@ -120,11 +175,12 @@ final class BudgetEditorTests: XCTestCase {
         editor.refresh()
         XCTAssertEqual(editor.title, "March 2001")
         editor.choose(.twelveMonths)
-        XCTAssertEqual(editor.title, "January 2001 – March 2001")
+        XCTAssertTrue(editor.title.hasSuffix(" – March 2001"))
+        XCTAssertEqual(editor.sheet?.columns.count, 12)
         XCTAssertFalse(editor.canGoBack)
         editor.choose(.year)
         XCTAssertEqual(editor.title, "2001")
-        XCTAssertEqual(editor.sheet?.months.count, 12)
+        XCTAssertEqual(editor.sheet?.columns.count, 12)
         XCTAssertFalse(editor.canGoBack)
         editor.goForward()
         XCTAssertEqual(editor.title, "2002")
@@ -144,7 +200,7 @@ final class BudgetEditorTests: XCTestCase {
         desk.editor.refresh()
         XCTAssertNil(desk.editor.sheet)
         desk.editor.start()
-        XCTAssertEqual(desk.editor.sheet?.months, [BudgetMonth("2001-03")!])
+        XCTAssertEqual(desk.editor.sheet?.columns, [.init(month: BudgetMonth("2001-03")!, isBudgeted: true)])
     }
 
     // MARK: Assigning
@@ -152,29 +208,29 @@ final class BudgetEditorTests: XCTestCase {
     func testTypingAndMovingThroughTheBoxes() throws {
         let desk = try Desk(), editor = desk.editor
         editor.refresh()
-        editor.edit(desk.slot(desk.food))
+        editor.edit(desk.slot(desk.dining))
         XCTAssertEqual(editor.text, "")
         editor.type("$1,200.5")
         XCTAssertTrue(editor.command(.next))
-        XCTAssertEqual(desk.ledger.assigned[desk.slot(desk.food)], Money(cents: 120_050))
-        XCTAssertEqual(editor.open, desk.slot(desk.dining))
+        XCTAssertEqual(desk.ledger.assigned[desk.slot(desk.dining)], Money(cents: 120_050))
+        XCTAssertEqual(editor.open, desk.slot(desk.groceries))
         XCTAssertTrue(editor.command(.previous))
         XCTAssertEqual(editor.text, "1200.50")
         editor.type("")
         XCTAssertTrue(editor.command(.submit))
         XCTAssertNil(editor.open)
-        XCTAssertEqual(desk.ledger.assigned[desk.slot(desk.food)], .zero)
+        XCTAssertEqual(desk.ledger.assigned[desk.slot(desk.dining)], .zero)
         XCTAssertEqual(desk.steps.count, 2)
-        editor.edit(desk.slot(desk.food))
+        editor.edit(desk.slot(desk.dining))
         editor.type("9")
         XCTAssertTrue(editor.command(.cancel))
-        XCTAssertEqual(desk.ledger.assigned[desk.slot(desk.food)], .zero)
+        XCTAssertEqual(desk.ledger.assigned[desk.slot(desk.dining)], .zero)
     }
 
     func testAnAmountThatCannotBeUsedStaysOpen() throws {
         let desk = try Desk(), editor = desk.editor
         editor.refresh()
-        editor.edit(desk.slot(desk.food))
+        editor.edit(desk.slot(desk.dining))
         editor.type("ten")
         XCTAssertFalse(editor.leave())
         editor.goBack()
@@ -189,7 +245,7 @@ final class BudgetEditorTests: XCTestCase {
     }
 
     func testAStepCanBeUndoneAndRedone() throws {
-        let desk = try Desk(), editor = desk.editor, slot = desk.slot(desk.food)
+        let desk = try Desk(), editor = desk.editor, slot = desk.slot(desk.dining)
         editor.refresh()
         editor.edit(slot)
         editor.type("10")
@@ -233,26 +289,24 @@ final class BudgetEditorTests: XCTestCase {
     func testRealKeysTypeAndMoveOn() throws {
         let desk = try Desk(), editor = desk.editor
         editor.refresh()
-        let window = KeyWindow(contentRect: .init(x: 0, y: 0, width: 900, height: 220), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = KeyWindow(contentRect: .init(x: 0, y: 0, width: 900, height: 180), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: BudgetScreen(editor: editor))
-        window.setContentSize(.init(width: 900, height: 220))
+        window.setContentSize(.init(width: 900, height: 180))
         func wait() { RunLoop.main.run(until: .now + 0.3) }
         func typing() throws -> NSTextView { try XCTUnwrap(window.firstResponder as? NSTextView) }
         wait()
-        editor.edit(desk.slot(desk.food))
+        editor.edit(desk.slot(desk.dining))
         wait()
         try typing().insertText("12", replacementRange: NSRange(location: NSNotFound, length: 0))
         try typing().doCommand(by: #selector(NSResponder.insertTab(_:)))
         wait()
-        XCTAssertEqual(desk.ledger.assigned[desk.slot(desk.food)], Money(cents: 1_200))
+        XCTAssertEqual(desk.ledger.assigned[desk.slot(desk.dining)], Money(cents: 1_200))
         try typing().insertText("3.5", replacementRange: NSRange(location: NSNotFound, length: 0))
         try typing().doCommand(by: #selector(NSResponder.moveDown(_:)))
         wait()
-        XCTAssertEqual(desk.ledger.assigned[desk.slot(desk.dining)], Money(cents: 350))
+        XCTAssertEqual(desk.ledger.assigned[desk.slot(desk.groceries)], Money(cents: 350))
         // The card is the last box, below the bottom of this small window.
-        try typing().doCommand(by: #selector(NSResponder.insertTab(_:)))
-        wait()
         XCTAssertEqual(editor.open?.target, .card(desk.card.id))
         let box = try XCTUnwrap((try typing().delegate as? NSView))
         XCTAssertFalse(box.visibleRect.isEmpty)

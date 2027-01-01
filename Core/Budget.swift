@@ -104,6 +104,17 @@ extension Ledger {
         return all
     }
 
+    /// What each category was used for in each month, even before the budget started. One is listed only in months it was used.
+    public func spending(in wanted: ClosedRange<BudgetMonth>) -> [BudgetMonth: [RecordID<BudgetCategory>: Money]] {
+        var months: [BudgetMonth: BudgetActivity] = [:]
+        let pending = pendingTransactions
+        for entry in transactions.values where !entry.isDeleted && !pending.contains(entry.id) {
+            let month = BudgetMonth(entry.date)
+            if wanted.contains(month) { record(entry, in: &months[month, default: .init()]) }
+        }
+        return months.mapValues { $0.cashSpending.merging($0.cardSpending.mapValues { $0.values.total() }, uniquingKeysWith: +) }
+    }
+
     private func record(_ entry: LedgerTransaction, in month: inout BudgetActivity) {
         let inBudget = entry.lines.filter { $0.account.flatMap { accounts[$0]?.isInBudget } ?? false }
         // Tracking accounts can pay for things too. No budget money moves.

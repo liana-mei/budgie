@@ -22,6 +22,8 @@ final class BudgetEditor: ObservableObject {
     /// Nil until the budget has started.
     @Published private(set) var sheet: BudgetSheet?
     @Published private(set) var span = Span.month
+    /// Adds the months up instead of showing each. One month is never added up.
+    @Published private(set) var isTotal = false
     /// The last month shown. With a whole year, any month in it.
     @Published private(set) var month: BudgetMonth
     @Published private(set) var open: BudgetSlot?
@@ -66,8 +68,7 @@ final class BudgetEditor: ObservableObject {
 
     var title: String {
         guard span != .year else { return String(month.firstDay.year) }
-        guard let sheet, let first = sheet.months.first, let last = sheet.months.last, first != last else { return month.title }
-        return "\(first.title) – \(last.title)"
+        return span == .month ? month.title : "\(wanted[0].title) – \(month.title)"
     }
 
     var isNow: Bool { span == .year ? month.firstDay.year == thisMonth.firstDay.year : month == thisMonth }
@@ -84,6 +85,12 @@ final class BudgetEditor: ObservableObject {
     /// "Last" and "this" count from today.
     func choose(_ new: Span) { show(new, new == .twelveMonths || new == .year ? thisMonth : month) }
 
+    func addUp(_ isTotal: Bool) {
+        guard leave() else { return }
+        self.isTotal = isTotal
+        refresh()
+    }
+
     private func show(_ span: Span, _ month: BudgetMonth) {
         guard leave() else { return }
         self.span = span
@@ -95,9 +102,9 @@ final class BudgetEditor: ObservableObject {
     func refresh() {
         let ledger = ledger()
         if let start = ledger.budgetStart, wanted[wanted.count - 1] < start { month = start }
-        sheet = BudgetSheet(ledger, months: wanted, today: thisMonth)
+        sheet = BudgetSheet(ledger, months: wanted, today: thisMonth, isTotal: isTotal && span != .month)
         guard let open else { return }
-        guard sheet?.months.contains(open.month) == true, sheet?.slots(in: open.month).contains(open) == true else { return close() }
+        guard sheet?.slots(in: open.month).contains(open) == true else { return close() }
         // Perhaps changed by undo.
         if text == savedText { load(open) }
     }
