@@ -2,7 +2,7 @@
 /// The names are saved, so never change them. Screens/Theme.swift says how each one looks.
 public struct CategoryColor: RawRepresentable, Hashable, Sendable {
     public let rawValue: String
-    /// Nil for a standard color.
+    /// Nil for a standard color and for `blank`.
     public let hex: UInt32?
 
     public static let sky = Self(name: "sky"), cobalt = Self(name: "cobalt"), lagoon = Self(name: "lagoon"), forest = Self(name: "forest")
@@ -10,11 +10,14 @@ public struct CategoryColor: RawRepresentable, Hashable, Sendable {
     public static let rose = Self(name: "rose"), plum = Self(name: "plum"), violet = Self(name: "violet"), cocoa = Self(name: "cocoa")
     public static let standard = [sky, cobalt, lagoon, forest, moss, gold, amber, brick, rose, plum, violet, cocoa]
 
+    /// Chosen for a category that shouldn't use its parent's color.
+    public static let blank = Self(name: "blank")
+
     private init(name: String) { (rawValue, hex) = (name, nil) }
 
     /// Only exactly what is saved.
     public init?(rawValue: String) {
-        if let named = Self.standard.first(where: { $0.rawValue == rawValue }) {
+        if let named = (Self.standard + [Self.blank]).first(where: { $0.rawValue == rawValue }) {
             self = named
         } else {
             guard let color = Self(hex: rawValue), color.rawValue == rawValue else { return nil }
@@ -40,7 +43,7 @@ public struct CategoryPlace: Identifiable, Hashable, Sendable, Redacted {
     public let depth: Int
     /// Such as "Food › Groceries".
     public let path: String
-    /// Its own color, or the closest one above it.
+    /// Its own color, or the closest one above it. Never `blank`.
     public let color: CategoryColor?
     /// Just the name, or the path if another category has the same name.
     public let label: String
@@ -72,7 +75,8 @@ extension Ledger {
         var places: [CategoryPlace] = []
         func add(_ category: BudgetCategory, inside outer: CategoryPlace?) {
             let path = outer.map { "\($0.path) › \(category.name)" } ?? category.name
-            let place = CategoryPlace(category: category, depth: outer.map { $0.depth + 1 } ?? 0, path: path, color: category.color ?? outer?.color,
+            let color = category.color ?? outer?.color
+            let place = CategoryPlace(category: category, depth: outer.map { $0.depth + 1 } ?? 0, path: path, color: color == .blank ? nil : color,
                                       label: uses[category.name.lowercased(), default: 0] > 1 ? path : category.name)
             places.append(place)
             for inner in inside[category.id] ?? [] { add(inner, inside: place) }

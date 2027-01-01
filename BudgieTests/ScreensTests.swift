@@ -42,6 +42,16 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(widths.count, 1)
     }
 
+    func testTimes() {
+        let zone = TimeZone(identifier: "UTC")!
+        // Hours and minutes since 2001 began.
+        for (hour, minute, twelve, full) in [(0, 0, "12:00 AM", "00:00"), (9, 5, "9:05 AM", "09:05"), (12, 0, "12:00 PM", "12:00"), (16, 52, "4:52 PM", "16:52")] {
+            let date = Date(timeIntervalSinceReferenceDate: Double(hour * 3600 + minute * 60))
+            XCTAssertEqual(ClockTime.text(date, uses24Hours: false, zone: zone), twelve)
+            XCTAssertEqual(ClockTime.text(date, uses24Hours: true, zone: zone), full)
+        }
+    }
+
     func testAMissingFontIsNoticed() {
         XCTAssertTrue(Theme.isInstalled("Menlo"))
         XCTAssertFalse(Theme.isInstalled("Fake Font"))

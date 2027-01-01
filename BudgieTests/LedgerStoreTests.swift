@@ -82,6 +82,7 @@ final class LedgerStoreTests: XCTestCase {
             for (inner, outer) in zip(all.dropFirst(), all) { try ledger.move(inner, under: outer) }
             try ledger.setColor(.plum, all[1])
             try ledger.setColor(CategoryColor(hex: "#2E86C9"), all[3])
+            try ledger.setColor(.blank, all[4])
             try ledger.setArchived(true, all[2])
             saved = ledger
         }

@@ -37,7 +37,7 @@ struct RegisterScreen: View {
     private static let newRow = "new"
 
     /// Without any colors, the names line up with the heading.
-    private var showsDots: Bool { ledger.categories.values.contains { $0.color != nil } }
+    private var showsDots: Bool { ledger.categories.values.contains { $0.color != nil && $0.color != .blank } }
 
     var body: some View {
         HStack(spacing: 0) {

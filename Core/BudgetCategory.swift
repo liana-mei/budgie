@@ -17,7 +17,7 @@ public struct BudgetCategory: Identifiable, Hashable, Sendable, Redacted {
     public internal(set) var parent: RecordID<BudgetCategory>?
     /// Where it comes among the others in the same place.
     public internal(set) var position: Int
-    /// Nil uses the color of the category it is inside.
+    /// Nil uses the color of the category it is inside. `blank` shows none.
     public internal(set) var color: CategoryColor?
 
     public init(id: RecordID<BudgetCategory> = .init(), name: String, isIncome: Bool = false,

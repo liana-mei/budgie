@@ -28,6 +28,19 @@ final class CategoryTests: XCTestCase {
         XCTAssertEqual(ledger.descendants(of: food.id).map(\.id), [groceries.id, snacks.id])
     }
 
+    func testNoColorStopsInheriting() throws {
+        try ledger.setColor(.blank, groceries.id)
+        try ledger.setColor(nil, snacks.id)
+        XCTAssertEqual(ledger.categoryTree().prefix(3).map(\.color), [.moss, nil, nil], "What is inside one without a color has none to inherit")
+        try ledger.setColor(nil, groceries.id)
+        XCTAssertEqual(ledger.categoryTree().prefix(3).map(\.color), [.moss, .moss, .moss])
+        try ledger.setColor(.blank, home.id)
+        try ledger.move(home.id, under: food.id)
+        XCTAssertEqual(ledger.categoryTree().first { $0.id == home.id }.map(\.color), .some(nil), "Chosen at the top, and kept inside a colored one")
+        XCTAssertFalse(CategoryColor.standard.contains(.blank))
+        XCTAssertNil(CategoryColor(hex: CategoryColor.blank.rawValue))
+    }
+
     func testASharedNameShowsItsPlace() throws {
         let one = BudgetCategory(name: "Fake Other", parent: food.id), two = BudgetCategory(name: "fake other", parent: home.id)
         try ledger.add(one)

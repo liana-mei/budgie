@@ -50,6 +50,7 @@ private struct DisplaySettings: View {
     @AppStorage(CategoryLook.settingName) private var look = CategoryLook.badges
     @AppStorage(DateStyle.settingName) private var dates = DateStyle()
     @AppStorage(CategoryPalette.settingName) private var palette = CategoryPalette()
+    @AppStorage(ClockTime.settingName) private var uses24Hours = ClockTime.macUses24Hours
     @StateObject private var typing = DateStyleTyping()
     @StateObject private var typingColors = CategoryPaletteTyping()
     let model: FakeLedgerModel
@@ -65,11 +66,13 @@ private struct DisplaySettings: View {
                 }
                 CategoryPaletteRow(typing: typingColors, palette: $palette)
                 DateStyleRow(typing: typing, dates: $dates, today: .today())
+                Toggle("24-hour time", isOn: $uses24Hours).toggleStyle(.switch)
             }
         }
         .formStyle(.grouped)
         .font(theme.body)
         .onChange(of: dates) { model.datesChanged() }
+        .onChange(of: uses24Hours) { model.datesChanged() }
     }
 }
 

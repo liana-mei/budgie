@@ -199,33 +199,50 @@ private struct ColorPicks: View {
     private static let columns = [GridItem(.adaptive(minimum: 28, maximum: 28), spacing: 12)]
 
     /// A color that has left the list still shows while the category has it.
-    private var choices: [CategoryColor] { palette.choices + (color.map { palette.choices.contains($0) ? [] : [$0] } ?? []) }
+    private var choices: [CategoryColor] { palette.choices + (color.map { palette.choices.contains($0) || $0 == .blank ? [] : [$0] } ?? []) }
 
     var body: some View {
         PanelLine(title: look == .badges ? "Badge color" : "Dot color") {
             LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 12) {
+                noColor
                 ForEach(choices, id: \.self) { swatch($0) }
             }
-            Button { color = nil } label: {
-                Label(isInside ? "Inherit parent color" : "No color", systemImage: color == nil ? "checkmark.circle" : "circle")
-                    .foregroundStyle(color == nil ? theme.accent : theme.quiet)
+            if isInside {
+                Button { color = nil } label: {
+                    Label("Inherit parent color", systemImage: color == nil ? "checkmark.circle" : "circle")
+                        .foregroundStyle(color == nil ? theme.accent : theme.quiet)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(color == nil ? .isSelected : [])
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(color == nil ? .isSelected : [])
+        }
+    }
+
+    /// At the top there is no parent to inherit from, so nothing chosen looks the same. Choosing it still counts if the category moves later.
+    private var noColor: some View {
+        circle("No color", isChosen: color == .blank || (color == nil && !isInside)) { color = .blank } content: {
+            Circle().strokeBorder(theme.quiet)
+                .overlay { Rectangle().fill(theme.quiet).frame(height: 1).padding(.horizontal, 1).rotationEffect(.degrees(-45)) }
         }
     }
 
     private func swatch(_ choice: CategoryColor) -> some View {
-        Button { color = choice } label: {
-            Circle().fill(theme.category(choice)).frame(width: 20, height: 20)
-                .overlay { if choice.hex != nil { Circle().strokeBorder(theme.line) } }
+        circle(choice.hex == nil ? choice.rawValue.capitalized : choice.rawValue, isChosen: color == choice) { color = choice } content: {
+            Circle().fill(theme.category(choice)).overlay { if choice.hex != nil { Circle().strokeBorder(theme.line) } }
+        }
+    }
+
+    private func circle(_ name: String, isChosen: Bool, choose: @escaping () -> Void, @ViewBuilder content: () -> some View) -> some View {
+        let shape = content()
+        return Button(action: choose) {
+            shape.frame(width: 20, height: 20)
                 .padding(4)
-                .overlay { if color == choice { Circle().strokeBorder(theme.accent) } }
+                .overlay { if isChosen { Circle().strokeBorder(theme.accent) } }
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .help(choice.hex == nil ? choice.rawValue.capitalized : choice.rawValue)
-        .accessibilityLabel(choice.hex == nil ? choice.rawValue.capitalized : choice.rawValue)
-        .accessibilityAddTraits(color == choice ? .isSelected : [])
+        .help(name)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
