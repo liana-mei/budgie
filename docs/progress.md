@@ -7,7 +7,10 @@ Update this file in the same pull request as the work. The spec says what each s
 - [x] Phase 1.1: two app targets, fake data generator, build review in Xcode
 - [x] Phase 1.2: core ledger
 - [x] Phase 1.3: storage, backup, export, restore
-- [ ] Phase 1.4: accounts, register, transaction entry
+- [x] Phase 1.4a: theme, account list, register
+- [x] Phase 1.4b: adding and editing accounts and transactions
+- [ ] Phase 1.4c: categories: nesting, order, colors, Settings page
+- [ ] Phase 1.4d: CSV export, export reminder, starting over
 - [ ] Phase 1.5: CSV import
 - [ ] Phase 1.6: reconciliation, scheduled transactions
 
@@ -19,9 +22,16 @@ Update this file in the same pull request as the work. The spec says what each s
 - Storage uses the SQLite built into macOS. The app holds the whole ledger in memory and saves each change before showing it.
 - The table of lines for searching isn't built yet. Add it when a screen needs it.
 - Only Budgie Dev may open and save files you pick. Give Budgie the same permission when it gets export and restore.
-- For step 1.4: the plain CSV export with its warning, and the reminder to keep an encrypted export elsewhere.
-- For step 1.4: if the ledger is missing and there is no backup or export to restore, the app has no way to start over. Add one that asks first and keeps the old files.
-- Budgie doesn't link Core or Storage yet. It will once it has something to show.
+- For step 1.4d: the plain CSV export with its warning, and the reminder to keep an encrypted export elsewhere.
+- For step 1.4d: if the ledger is missing and there is no backup or export to restore, the app has no way to start over. Add one that asks first and keeps the old files.
+- Azeret Mono isn't bundled with the app, because the scan refuses font files. The iPhone app will need it bundled.
+- The register is built from its own rows, not a standard Mac table, so typing and tabbing stay under its control. Column widths are kept separately for each kind of register. Columns can be wider than the window, and then the register scrolls sideways. The list also runs under the sidebar, so test register layout beside one.
+- Dates are shown and typed in the format chosen in Settings. Saved data and file names always use `yyyy-mm-dd`.
+- For step 1.4c: make archiving a category an undo step, like every other ledger change. Otherwise undoing an earlier edit can be refused.
+- A tracking account's balance can't be updated for a date before its last recorded balance. Step 1.6 can allow it once stored balances are handled.
+- Undoing a rename can leave two accounts with the same name, if the old name was given to a new account in between. Balances stay right.
+- A row being typed is lost if the app quits before it is saved.
+- The Screens folder is shared code, but only Budgie Dev uses it so far. Budgie doesn't link Core or Storage yet. It will once it has something to show.
 - Merging accounts or categories isn't built yet. It needs storage first.
 - Adding a transaction dated before a tracking account's last balance update shifts the balance after it. Step 1.6 should handle this along with stored statement balances.
 - Both apps are left out of test builds on purpose. Xcode gives an app built for testing permission to read the whole disk.
@@ -30,7 +40,7 @@ Update this file in the same pull request as the work. The spec says what each s
 
 ## Known backup and export cases still open
 
-All are rare or small. Only the first one under "Open" can lose a backup.
+All are rare or small. None deletes a backup.
 
 Left as is by choice:
 
@@ -38,7 +48,7 @@ Left as is by choice:
 
 Open:
 
-- **Backups folder can't be listed, but can be written to.** A second restore on the same day can overwrite the copy made before the first. The app also says there are no backups, and doesn't notice misdated ones. Fix before real data goes in: treat a failed listing as an error, and never write over a before-restore copy.
+- **Backups folder can't be read.** The app warns that backing up failed and won't restore over the current data, but the list in Settings still says there are no backups.
 - **Clock was ahead, app not used.** If nobody opens or changes anything between the clock being corrected and the misdated day arriving, that backup counts as the day's own and no new one is made. The date alone can't reveal this.
 - **Clock was ahead, renaming fails.** If the misdated backup can't be renamed until its day arrives, the warning clears and that day is skipped.
 - **Clock was behind.** Every daily backup dated after the wrong date is renamed as possibly misdated. They are kept forever and don't count towards the 30. Flying west across midnight can do this to one backup.

@@ -488,6 +488,40 @@ final class LedgerStoreTests: XCTestCase {
                        "Fake-One-Two-2000-12-31-230203.budgie")
     }
 
+    func testARestoreNeedsAReadableBackupsFolder() throws {
+        try save(fake())
+        let store = try open()
+        let daily = store.backups[0]
+        try store.change { try $0.add(BudgetCategory(name: "Fake Category")) }
+        try store.restore(daily)
+        let copy = try XCTUnwrap(store.backups.first { $0.reason == "Before a restore" })
+        let contents = try Data(contentsOf: copy.file), current = store.ledger
+
+        // Files can still be written here, but not listed.
+        let backups = folder.appending(path: "Backups")
+        try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: backups.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backups.path) }
+        refused(.cannotBackUp) { try store.restore(daily) }
+        XCTAssertTrue(store.ledger == current)
+        XCTAssertEqual(try Data(contentsOf: copy.file), contents, "The first copy is untouched")
+        try store.change { _ in }
+        XCTAssertEqual(store.backupProblem, .cannotBackUp)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backups.path)
+        try store.restore(daily)
+        XCTAssertEqual(store.backups.filter { $0.reason == "Before a restore" }.count, 2)
+    }
+
+    func testOnlyADailyBackupMayReplaceAFile() throws {
+        let ledger = try fake()
+        try save(ledger)
+        let store = try open(), contents = try store.database.contents()
+        let copy = try Backup.beforeRestore(day, in: folder)
+        try copy.write(contents, holding: ledger)
+        refused(.cannotBackUp) { try copy.write(contents, holding: ledger) }
+        try Backup.daily(day, in: folder).write(contents, holding: ledger)
+    }
+
     func testFilesArePrivate() throws {
         try save(fake())
         for url in [file, Backup.daily(day, in: folder).file] {

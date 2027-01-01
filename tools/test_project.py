@@ -83,6 +83,37 @@ class Separation(unittest.TestCase):
             self.assertFalse({"PRODUCT_BUNDLE_IDENTIFIER", "CODE_SIGN_ENTITLEMENTS"} & set(config(n)))
 
 
+class OneTheme(unittest.TestCase):
+    """Fonts and colors come from Screens/Theme.swift, so one file changes the whole look."""
+    THEMED = r"theme\.\w+"
+    OWN_STYLE = re.compile(
+        # Types, and changes to a font or color.
+        r"\b(?:NS|UI|CG)?(?:Font|Color)\b|\.(?:bold|italic|monospaced|monospacedDigit|weight|fontWeight|fontDesign|fontWidth|colorMultiply)\("
+        # Named colors, wherever they are passed.
+        r"|[(:,=?]\s*\.(?:red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|white|black|gray|primary|secondary|tertiary|quaternary)\b"
+        # Styling calls that take anything but the theme. Both halves of a choice must come from it.
+        r"|\.(?:font|foregroundStyle|foregroundColor|accentColor|tint|background|listRowBackground|fill|stroke|strokeBorder|border|shadow)\("
+        rf"(?!{THEMED}(?:\([^()]*\))?\)|[^()?]* \? {THEMED} : {THEMED}\))")
+
+    def test_screens_use_the_theme(self):
+        theme = ROOT / "Screens/Theme.swift"
+        files = [p for d in ("Screens", "Shared", "BudgieDev", "Budgie") for p in ROOT.glob(f"{d}/**/*.swift") if p != theme]
+        self.assertGreater(len(files), 5)
+        for f in files:
+            for n, line in enumerate(f.read_text().splitlines(), 1):
+                self.assertIsNone(self.OWN_STYLE.search(line.split("//")[0]), f"{f.name}:{n} sets its own font or color")
+
+    def test_the_check_notices(self):
+        for bad in (".font(.title)", ".font(Font.body)", ".foregroundStyle(.red)", "Color.blue", ".tint(.orange)", "NSColor.red",
+                    ".foregroundStyle(x ? .red : .blue)", ".foregroundStyle(x ? theme.accent : .red)", ".font(x ? theme.body : .title)",
+                    ".foregroundStyle(theme.text, .red)", ".font(theme.body.weight(.bold))", 'amount("a", .red)', ".overlay(.red)",
+                    ".accentColor(.red)", ".listRowBackground(.red)", ".background(.bar)", ".bold()", ".monospacedDigit()"):
+            self.assertRegex(bad, self.OWN_STYLE)
+        for good in (".font(theme.body)", ".foregroundStyle(a == .b ? theme.accent : theme.quiet)", ".background(theme.banner)",
+                     ".foregroundStyle(theme.balance(money < .zero))"):
+            self.assertNotRegex(good, self.OWN_STYLE)
+
+
 class ReviewGate(unittest.TestCase):
     def test_review_is_the_first_phase_of_budgie_only(self):
         self.assertEqual(names(TARGETS["Budgie"], "buildPhases")[0], "Require build review")

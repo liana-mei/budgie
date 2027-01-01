@@ -143,8 +143,19 @@ Positive amounts add to an account or record spending. Negative amounts reduce a
 - **Same-day order.** A transaction typed in by hand also records the moment it was entered. It isn't shown. It puts same-day transactions in order, and one without it, such as a bank import, still works.
 - **Money moving back into the budget** from a tracking account needs a category too. Using Investing puts it back in that category.
 - **Opening balances** use a built-in "Opening balance" category, which never counts as income.
+- **Cards and loans** ask what you owe as a plain number, with no minus sign.
+- **An account's type is fixed** once it is added. Its name can change, and it can be archived and brought back. No two accounts share a name.
+- **A balance update** can't be dated in the future, or before the account's last recorded balance.
 - **One paying account per purchase.** A purchase paid half cash and half card is entered as two transactions. Otherwise the app can't tell which category the card owes for.
 - **Accounts and categories are archived or merged, never deleted,** so old transactions always point to something.
+
+### Entering transactions
+
+- You type straight into a row of the register. Tab moves between fields, and Tab from the last one saves the row and starts the next. A new row starts with today's date, then with the last date used. Return saves, Escape cancels, and Command-Z undoes adding, editing and deleting until you quit.
+- Amounts have Outflow and Inflow columns. A display setting switches to one column with plus and minus.
+- Dates are shown in the format typed in Settings, such as `mm/dd/yy` or `dd mmm yyyy`. Typed dates are read in the same order, so the day comes first if the format puts it first. Saved data and file names always use `yyyy-mm-dd`.
+- The category field suggests existing categories as you type, with "+ New Category" last. That opens a panel on the right to set where the category is nested and its color, then returns you to the row.
+- A Categories page in Settings renames, reorders, colors and nests categories. Nesting has no fixed limit. Phase 2 decides which levels can hold budget money.
 
 ### Reconciliation
 
@@ -326,9 +337,10 @@ With balances only, net worth is accurate only on dates you entered a balance. T
 
 ### Theming
 
-All styling comes from one theme file: base font size, header font, accounting font, and core colors for light and dark. Screens can't set their own fonts or colors, and a build check enforces that.
+All styling comes from one theme file: base font size, navigation, header and ledger fonts, and core colors for light and dark. Screens can't set their own fonts or colors, and a build check enforces that.
 
-- The accounting font must have equal-width digits so columns line up.
+- The starting font is Azeret Mono everywhere. It's a free font you install on the Mac. If it's missing, macOS's own monospaced font stands in. Colors are greys, with blue for money in and orange for money out.
+- The ledger font must have equal-width digits so columns line up.
 - You edit the theme in Settings with a live preview, and can import or export it.
 - Theme files hold no financial data, so they can live in git.
 
@@ -366,7 +378,11 @@ Build in small steps, each its own pull request with tests:
 1. Budgie and Budgie Dev app targets with separate app IDs and storage, the fake data generator, and the build review running on Release builds in Xcode.
 2. Core ledger: accounts, categories, lines, the sum-to-zero rule, opening balances, transfers and splits.
 3. Storage that follows the sync rules above, with daily backup, encrypted export and restore.
-4. Screens: account list, register, and adding or editing a transaction, all styled from the theme file.
+4. Screens, all styled from the theme file, in four parts:
+   - 4a: the theme, account list and register.
+   - 4b: adding and editing accounts and transactions. "+ New Category" asks only for a name.
+   - 4c: categories: nesting, order, colors, their Settings page and the right-hand panel.
+   - 4d: plain CSV export with its warning, a reminder to keep an encrypted export elsewhere, and a way to start over when there is nothing to restore.
 5. CSV import: column mapping, duplicate removal, matching, payee cleanup and the review queue.
 6. Reconciliation, then scheduled transactions.
 

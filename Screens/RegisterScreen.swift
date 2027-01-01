@@ -1,0 +1,218 @@
+import BudgieCore
+import SwiftUI
+
+/// How amounts are shown. Kept in the app's own settings, not in the ledger.
+enum AmountColumns: String, CaseIterable, Identifiable {
+    case outAndIn, signed
+
+    static let settingName = "amountColumns"
+
+    var id: Self { self }
+    var name: String {
+        switch self {
+        case .outAndIn: "Outflow and Inflow"
+        case .signed: "One column, plus and minus"
+        }
+    }
+}
+
+/// One account's transactions, or everyone's. You type straight into its rows.
+struct RegisterScreen: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.undoManager) private var undoManager
+    @AppStorage(AmountColumns.settingName) private var columns = AmountColumns.outAndIn
+    @AppStorage(DateStyle.settingName) private var dates = DateStyle()
+    @AppStorage(ColumnChanges.settingName) private var columnChanges = ColumnChanges()
+    @StateObject private var scrolled = SidewaysScroll()
+    @ObservedObject var editor: RegisterEditor
+
+    let title: String
+    /// Nil when the list covers every account.
+    let balance: Money?
+    let rows: [RegisterRow]
+    let ledger: Ledger
+    @Binding var search: String
+
+    private static let newRow = "new"
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(theme.title).foregroundStyle(theme.text).lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let balance { BalanceText(money: balance, isTotal: true) }
+            }
+            .padding()
+            GeometryReader { space in
+                let widths = RegisterColumnWidths(width: space.size.width, showsAccount: balance == nil, columns: columns,
+                                                  dateWidth: theme.ledgerWidth(dates.longest), changes: columnChanges)
+                VStack(spacing: 0) {
+                    RegisterHeadings(widths: widths, visible: space.size.width, scrolled: scrolled, changes: $columnChanges)
+                    Divider()
+                    GeometryReader { list(widths, $0.size) }
+                }
+            }
+        }
+        .background(theme.page)
+        .searchable(text: $search, prompt: "Payee, category or amount")
+        // Other apps can read a window's title, so it never holds an account name.
+        .navigationTitle("Register")
+        .toolbar(removing: .title)
+        .sheet(item: $editor.newCategory) { _ in NewCategorySheet(editor: editor) }
+        .onAppear { editor.undoManager = undoManager }
+        .onChange(of: undoManager) { editor.undoManager = undoManager }
+    }
+
+    // MARK: List
+
+    private func list(_ widths: RegisterColumnWidths, _ visible: CGSize) -> some View {
+        ScrollViewReader { scroll in
+            ScrollView([.horizontal, .vertical]) {
+                LazyVStack(spacing: 0) {
+                    if editor.target == .new {
+                        entry(widths, visible.width).id(Self.newRow)
+                    }
+                    ForEach(rows) { row in
+                        if editor.target == .row(row.id) {
+                            entry(widths, visible.width)
+                        } else {
+                            finished(row, widths)
+                        }
+                    }
+                }
+                .frame(width: max(visible.width, widths.total))
+                // A few rows stay at the top. More than fit make it taller, so it scrolls.
+                .frame(minHeight: visible.height, alignment: .top)
+            }
+            // The list also runs under the sidebar, and its offset counts from there. Without the inset, the headings
+            // would sit a sidebar's width away from their columns.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { scrolled.x = $1 }
+            .onChange(of: editor.target) { if editor.target == .new { scroll.scrollTo(Self.newRow, anchor: .topLeading) } }
+            .onChange(of: editor.selected) { if editor.target == nil, let id = editor.selected { scroll.scrollTo(id) } }
+        }
+        .background {
+            ListKeys(focusRequest: editor.focus.place == nil && editor.focus.request > 0 ? editor.focus.request : nil) {
+                editor.listCommand($0, rows: rows)
+            }
+        }
+        .overlayPreferenceValue(FocusedBox.self) { box in
+            GeometryReader { space in
+                if let box, !editor.suggestions.isEmpty {
+                    let frame = space[box], height = SuggestionList.height(editor.suggestions.count)
+                    // Opens upwards when there is no room below.
+                    let fits = frame.maxY + height <= space.size.height || frame.minY < height
+                    SuggestionList(editor: editor)
+                        .frame(width: max(frame.width, 260))
+                        .offset(x: min(frame.minX, max(0, space.size.width - 260)), y: fits ? frame.maxY : frame.minY - height)
+                }
+            }
+        }
+        .overlay {
+            if rows.isEmpty && editor.target == nil {
+                if search.isEmpty {
+                    ContentUnavailableView("No Transactions Yet", systemImage: "list.bullet")
+                } else {
+                    ContentUnavailableView.search(text: search)
+                }
+            }
+        }
+    }
+
+    private func entry(_ widths: RegisterColumnWidths, _ visible: CGFloat) -> some View {
+        EntryRow(editor: editor, scrolled: scrolled, visible: visible, widths: widths, columns: columns, ledger: ledger)
+    }
+
+    private func finished(_ row: RegisterRow, _ widths: RegisterColumnWidths) -> some View {
+        HStack(spacing: RegisterColumnWidths.gap) {
+            cell(dates.text(row.date), widths[.date])
+            if balance == nil { cell(row.account, widths[.account]) }
+            cell(row.payee, widths[.payee])
+            cell(row.detail, widths[.category])
+            cell(row.memo, widths[.memo])
+            if columns == .signed {
+                amount(row.amount.dollars, row.amount, widths[.signed])
+            } else {
+                amount(row.amount < .zero ? row.amount.size : "", row.amount, widths[.outflow])
+                amount(row.amount < .zero ? "" : row.amount.size, row.amount, widths[.inflow])
+            }
+            if let balance = row.balance { BalanceText(money: balance).frame(width: widths[.balance], alignment: .trailing) }
+        }
+        .padding(.horizontal, RegisterColumnWidths.margin)
+        .frame(height: 26)
+        .background(row.id == editor.selected ? theme.selection : theme.page)
+        .overlay(alignment: .bottom) { Divider() }
+        .contentShape(.rect)
+        .onTapGesture(count: 2) { editor.beginEditing(row.id) }
+        .simultaneousGesture(TapGesture().onEnded { editor.select(row.id) })
+        .contextMenu {
+            Button("Edit") { editor.beginEditing(row.id) }
+            Button("Delete") { editor.delete(row.id) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(row.id == editor.selected ? .isSelected : [])
+        .accessibilityAction(named: "Edit") { editor.beginEditing(row.id) }
+        .accessibilityAction(named: "Delete") { editor.delete(row.id) }
+    }
+
+    private func cell(_ text: String, _ width: CGFloat) -> some View {
+        Text(text).font(theme.ledger).foregroundStyle(theme.text).lineLimit(1).help(text).frame(width: width, alignment: .leading)
+    }
+
+    private func amount(_ text: String, _ money: Money, _ width: CGFloat) -> some View {
+        Text(text).font(theme.ledger).foregroundStyle(theme.money(money.cents)).lineLimit(1).frame(width: width, alignment: .trailing)
+    }
+}
+
+/// How far the register is scrolled to the right. Kept apart from the list, so scrolling doesn't redraw every row.
+@MainActor
+final class SidewaysScroll: ObservableObject {
+    @Published var x: CGFloat = 0
+}
+
+/// The headings stay put when the rows scroll up and down, and move with them sideways.
+private struct RegisterHeadings: View {
+    @Environment(\.theme) private var theme
+    let widths: RegisterColumnWidths
+    let visible: CGFloat
+    @ObservedObject var scrolled: SidewaysScroll
+    @Binding var changes: ColumnChanges
+
+    var body: some View {
+        HStack(spacing: RegisterColumnWidths.gap) {
+            ForEach(widths.columns, id: \.self) { column in
+                Text(column.title)
+                    .font(theme.body)
+                    .foregroundStyle(theme.quiet)
+                    .lineLimit(1)
+                    .frame(width: widths[column], alignment: column.isMoney ? .trailing : .leading)
+                    .overlay(alignment: .trailing) {
+                        // Sits in the gap after the heading. One scrolled out of sight can't be grabbed.
+                        if edge(of: column) > scrolled.x {
+                            ColumnEdge(column: column, widths: widths, changes: $changes).offset(x: RegisterColumnWidths.gap)
+                        }
+                    }
+            }
+        }
+        .padding(.horizontal, RegisterColumnWidths.margin)
+        .padding(.bottom, 6)
+        .offset(x: -scrolled.x)
+        .frame(width: visible, alignment: .leading)
+        .clipped()
+    }
+
+    private func edge(of column: RegisterColumn) -> CGFloat {
+        let before = widths.columns.prefix { $0 != column }
+        return RegisterColumnWidths.margin + before.map { widths[$0] + RegisterColumnWidths.gap }.reduce(0, +) + widths[column]
+    }
+}
+
+extension RegisterRow {
+    /// Every word must appear somewhere in the row. Amounts match with or without the dollar sign and commas.
+    func matches(_ search: String, dates: DateStyle = .init()) -> Bool {
+        let places = [date.text, dates.text(date), account, payee, memo, detail, amount.size, amount.size.filter { $0 != "," }]
+        return search.split(whereSeparator: \.isWhitespace).allSatisfy { word in
+            places.contains { $0.localizedStandardContains(String(word)) }
+        }
+    }
+}

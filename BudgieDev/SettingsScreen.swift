@@ -1,18 +1,30 @@
+import BudgieCore
 import BudgieStorage
 import SwiftUI
 
-/// Backups, export and restore, kept out of the way of everyday use.
+/// Display choices, plus backups, export and restore, kept out of the way of everyday use.
 struct SettingsScreen: View {
+    @Environment(\.theme) private var theme
+    @AppStorage(AmountColumns.settingName) private var columns = AmountColumns.outAndIn
+    @AppStorage(DateStyle.settingName) private var dates = DateStyle()
+    @StateObject private var typing = DateStyleTyping()
     @ObservedObject var model: FakeLedgerModel
 
     var body: some View {
         Form {
+            Section("Display") {
+                LabeledContent("Amounts") {
+                    ThemedPicker(name: "Amounts", groups: [.init(options: AmountColumns.allCases.map { ($0.name, $0) })], selection: $columns)
+                }
+                DateStyleRow(typing: typing, dates: $dates, today: .today())
+            }
+
             Section {
                 LabeledContent("Save an encrypted copy") {
-                    Button("Export…") { model.chooseWhereToExport() }
+                    TextButton("Export…") { model.chooseWhereToExport() }
                 }
                 LabeledContent("Bring back an encrypted copy") {
-                    Button("Restore from Export…") { model.chooseExportToRestore() }
+                    TextButton("Restore from Export…") { model.chooseExportToRestore() }
                 }
             } header: {
                 Text("Encrypted Export")
@@ -22,11 +34,11 @@ struct SettingsScreen: View {
 
             Section {
                 if model.backups.isEmpty {
-                    Text("No backups yet").foregroundStyle(.secondary)
+                    Text("No backups yet").foregroundStyle(theme.quiet)
                 }
                 ForEach(model.backups) { backup in
                     LabeledContent {
-                        Button("Restore…") { model.backupToRestore = backup }
+                        TextButton("Restore…") { model.backupToRestore = backup }
                             .accessibilityLabel("Restore backup from \(backup.when)")
                     } label: {
                         Text(backup.when)
@@ -40,6 +52,8 @@ struct SettingsScreen: View {
             }
         }
         .formStyle(.grouped)
+        .font(theme.body)
         .navigationTitle("Settings")
+        .onChange(of: dates) { model.datesChanged() }
     }
 }

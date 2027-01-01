@@ -297,6 +297,11 @@
 			path = Shared;
 			sourceTree = "<group>";
 		};
+		B0000000000000000000004D /* Screens */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Screens;
+			sourceTree = "<group>";
+		};
 		B0000000000000000000000B /* Budgie */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Budgie;
@@ -351,6 +356,7 @@
 				B0000000000000000000002C /* Core */,
 				B0000000000000000000002F /* CoreTests */,
 				B0000000000000000000000A /* Shared */,
+				B0000000000000000000004D /* Screens */,
 				B0000000000000000000000B /* Budgie */,
 				B0000000000000000000000C /* BudgieDev */,
 				B0000000000000000000000D /* FakeData */,
@@ -473,6 +479,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				B0000000000000000000000A /* Shared */,
+				B0000000000000000000004D /* Screens */,
 				B0000000000000000000000C /* BudgieDev */,
 				B0000000000000000000000D /* FakeData */,
 			);
@@ -497,6 +504,7 @@
 			fileSystemSynchronizedGroups = (
 				B0000000000000000000002F /* CoreTests */,
 				B0000000000000000000000A /* Shared */,
+				B0000000000000000000004D /* Screens */,
 				B0000000000000000000000D /* FakeData */,
 				B0000000000000000000000E /* BudgieTests */,
 			);

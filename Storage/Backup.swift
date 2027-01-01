@@ -31,19 +31,27 @@ public struct Backup: Identifiable, Hashable, Sendable {
 
     static func folder(in storage: URL) -> URL { storage.appending(path: "Backups", directoryHint: .isDirectory) }
 
-    /// Newest first, daily ones before the others.
-    static func all(in storage: URL) -> [Backup] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder(in: storage), includingPropertiesForKeys: nil)) ?? []
+    /// For showing and tidying up. Empty if the folder can't be read, so never use it to pick a new name.
+    static func all(in storage: URL) -> [Backup] { (try? list(in: storage)) ?? [] }
+
+    /// Daily ones first, then the others. A folder that isn't there yet has none, but one that can't be read is an error.
+    private static func list(in storage: URL) throws(StorageError) -> [Backup] {
+        let files: [URL]
+        do {
+            files = try FileManager.default.contentsOfDirectory(at: folder(in: storage), includingPropertiesForKeys: nil)
+        } catch CocoaError.fileReadNoSuchFile { return [] } catch { throw .cannotBackUp }
         let backups = files.filter { $0.pathExtension == "sqlite" }.map(Backup.init).sorted { $0.name > $1.name }
         return backups.filter(\.isDaily) + backups.filter(\.isBeforeRestore) + backups.filter { $0.name.hasPrefix(beforeUpgradePrefix) }
             + backups.filter { $0.name.hasPrefix(otherClockPrefix) }
     }
 
     /// A daily backup dated after today was made when the Mac's clock was different. It gives up its name, so the
-    /// real day still gets a backup when it comes. Nothing is deleted. Returns false if one couldn't be renamed.
+    /// real day still gets a backup when it comes. Nothing is deleted. Returns false if one couldn't be renamed,
+    /// or if the folder can't be read to look for them.
     static func setAsideFuture(in storage: URL, asOf today: CalendarDay) -> Bool {
+        guard let backups = try? list(in: storage) else { return false }
         var worked = true
-        for backup in all(in: storage) where backup.isDaily && backup.name > today.text {
+        for backup in backups where backup.isDaily && backup.name > today.text {
             let new = folder(in: storage).appending(path: "\(otherClockPrefix)\(UUID().uuidString)-\(backup.day).sqlite")
             do { try FileManager.default.moveItem(at: backup.file, to: new) } catch { worked = false }
         }
@@ -66,15 +74,17 @@ public struct Backup: Identifiable, Hashable, Sendable {
     }
 
     /// Numbered, so two restores on one day keep both copies.
-    static func beforeRestore(_ day: CalendarDay, in storage: URL) -> Backup {
-        let last = all(in: storage).filter(\.isBeforeRestore).compactMap { Int($0.name.dropFirst(beforeRestorePrefix.count).prefix(6)) }.max() ?? 0
+    static func beforeRestore(_ day: CalendarDay, in storage: URL) throws(StorageError) -> Backup {
+        let last = try list(in: storage).filter(\.isBeforeRestore).compactMap { Int($0.name.dropFirst(beforeRestorePrefix.count).prefix(6)) }.max() ?? 0
         let number = String(last + 1)
         let padded = String(repeating: "0", count: max(0, 6 - number.count)) + number
         return Backup(file: folder(in: storage).appending(path: "\(beforeRestorePrefix)\(padded)-\(day.text).sqlite"))
     }
 
     /// Checks that the copy holds exactly this ledger before and after it reaches the disk.
+    /// Only a daily backup may replace a file, because one that can't be read is made again.
     func write(_ contents: Data, holding ledger: Ledger) throws(StorageError) {
+        guard isDaily || !FileManager.default.fileExists(atPath: file.path) else { throw .cannotBackUp }
         do {
             guard try Self.ledger(in: contents) == ledger else { throw StorageError.cannotBackUp }
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,

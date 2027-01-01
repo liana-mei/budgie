@@ -1,0 +1,71 @@
+import AppKit
+import SwiftUI
+
+/// A dropdown in the app's own font. SwiftUI's Picker always opens its list in the Mac's font.
+struct ThemedPicker<Value: Hashable>: NSViewRepresentable {
+    struct Group {
+        var name: String?
+        let options: [(title: String, value: Value)]
+    }
+
+    @Environment(\.theme) private var theme
+    let name: String
+    let groups: [Group]
+    @Binding var selection: Value
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton()
+        button.isBordered = false
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.chose(_:))
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        return button
+    }
+
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        context.coordinator.parent = self
+        button.setAccessibilityLabel(name)
+        let titles = groups.flatMap { [$0.name ?? ""] + $0.options.map(\.title) }
+        // Replacing an open list would lose the click on it.
+        if context.coordinator.titles != titles || button.font != theme.bodyField {
+            context.coordinator.titles = titles
+            button.font = theme.bodyField
+            button.menu = menu()
+        }
+        button.select(button.menu?.items.first { $0.representedObject as? Value == selection })
+    }
+
+    private func menu() -> NSMenu {
+        let menu = NSMenu()
+        for group in groups {
+            if let name = group.name {
+                let header = NSMenuItem.sectionHeader(title: name)
+                header.attributedTitle = styled(name)
+                menu.addItem(header)
+            }
+            for option in group.options {
+                let item = NSMenuItem(title: option.title, action: nil, keyEquivalent: "")
+                item.attributedTitle = styled(option.title)
+                item.representedObject = option.value
+                menu.addItem(item)
+            }
+        }
+        return menu
+    }
+
+    private func styled(_ text: String) -> NSAttributedString { NSAttributedString(string: text, attributes: [.font: theme.bodyField]) }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var parent: ThemedPicker
+        var titles: [String] = []
+
+        init(_ parent: ThemedPicker) { self.parent = parent }
+
+        @objc func chose(_ button: NSPopUpButton) {
+            if let value = button.selectedItem?.representedObject as? Value { parent.selection = value }
+        }
+    }
+}

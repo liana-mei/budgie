@@ -1,0 +1,532 @@
+import BudgieCore
+import Combine
+import Foundation
+
+/// Typing in the register: which row is open, where the cursor is, what is suggested, and undo.
+@MainActor
+final class RegisterEditor: ObservableObject {
+    enum Target: Equatable {
+        case new
+        case row(RegisterRow.ID)
+    }
+
+    enum Command {
+        case next, previous, up, down, submit, cancel, delete
+    }
+
+    struct Suggestion: Identifiable, Equatable, Redacted {
+        enum Value: Hashable, Redacted {
+            case payee(String)
+            case account(RecordID<Account>)
+            case choice(TransactionDraft.Choice)
+            case newCategory
+        }
+        let value: Value
+        let name: String
+        var id: Value { value }
+    }
+
+    /// The small form behind "+ New Category".
+    struct NewCategory: Identifiable, Redacted {
+        let id = UUID()
+        let place: EntryPlace
+        var name: String
+        var isIncome = false
+        var problem: String?
+    }
+
+    /// Asks for the cursor. A new value each time, so asking twice for the same box still works.
+    struct Focus: Equatable {
+        var place: EntryPlace?
+        var request = 0
+    }
+
+    @Published private(set) var target: Target?
+    @Published private(set) var draft: TransactionDraft?
+    @Published private(set) var focus = Focus()
+    @Published private(set) var suggestions: [Suggestion] = []
+    @Published private(set) var highlighted: Int?
+    @Published private(set) var problem: String?
+    @Published private(set) var selected: RegisterRow.ID?
+    @Published var newCategory: NewCategory?
+
+    /// The account whose register is on screen, or nil for all of them.
+    var account: RecordID<Account>?
+    var showsAccount: Bool { account == nil }
+    /// The window's own, so Command-Z works as it does everywhere else.
+    weak var undoManager: UndoManager?
+
+    /// What Command-Z reaches from inside a box. Nothing while an old row has unsaved changes, since undoing would close it.
+    var undoFromBoxes: UndoManager? {
+        if case .row = target, draft != start { return nil }
+        return undoManager
+    }
+
+    private let ledger: () -> Ledger
+    private let save: ((inout Ledger) throws -> Void) throws -> Void
+    private let columns: () -> AmountColumns
+    private let dates: () -> DateStyle
+    private let today: () -> CalendarDay
+    private let report: (String) -> Void
+
+    private var start: TransactionDraft?
+    /// Set between a failed undo or redo and the step back that makes it available again.
+    private var isSteppingBack = false
+    private var boxes: [EntryPlace: @MainActor (String) -> Bool] = [:]
+    private var payees: [String] = []
+    private var lastDate: CalendarDay?
+    private var lastAccount: RecordID<Account>?
+
+    /// `save` must throw if the change wasn't saved. `report` shows a message when no row is open.
+    init(ledger: @escaping () -> Ledger, save: @escaping ((inout Ledger) throws -> Void) throws -> Void,
+         columns: @escaping () -> AmountColumns, dates: @escaping () -> DateStyle, today: @escaping () -> CalendarDay, report: @escaping (String) -> Void) {
+        self.ledger = ledger
+        self.save = save
+        self.columns = columns
+        self.dates = dates
+        self.today = today
+        self.report = report
+    }
+
+    // MARK: Opening and closing a row
+
+    func beginNew() {
+        guard leave() else { return }
+        openNew()
+    }
+
+    private func openNew() {
+        let ledger = ledger()
+        if let account, ledger.accounts[account]?.isArchived == true {
+            return report("This account is archived. To add a transaction, edit the account and turn off Archived.")
+        }
+        let usual = account ?? lastAccount
+        open(TransactionDraft(date: lastDate ?? today(), account: usual.flatMap { ledger.accounts[$0]?.isArchived == false ? $0 : nil }, in: ledger, dates: dates()),
+             as: .new, at: .date)
+    }
+
+    func beginEditing(_ id: RegisterRow.ID) {
+        guard target != .row(id), leave() else { return }
+        let ledger = ledger()
+        guard let transaction = ledger.transactions[id.transaction], !transaction.isDeleted else { return }
+        guard let draft = TransactionDraft(transaction, from: id.account, in: ledger, dates: dates()) else {
+            return report("This transfer involves more than two accounts, so it can't be edited here.")
+        }
+        selected = id
+        open(draft, as: .row(id), at: .payee)
+    }
+
+    private func open(_ draft: TransactionDraft, as target: Target, at place: EntryPlace) {
+        var latest: [String: CalendarDay] = [:]
+        for transaction in ledger().transactions.values where !transaction.isDeleted && !transaction.payee.isEmpty {
+            latest[transaction.payee] = max(latest[transaction.payee] ?? transaction.date, transaction.date)
+        }
+        payees = latest.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map(\.key)
+        self.draft = draft
+        start = draft
+        self.target = target
+        problem = nil
+        move(to: place)
+    }
+
+    func cancel() {
+        target = nil
+        draft = nil
+        start = nil
+        problem = nil
+        newCategory = nil
+        suggest([])
+        // Boxes for split lines never come back. The others are reused.
+        boxes = boxes.filter { if case .part = $0.key { false } else { true } }
+        move(to: nil)
+    }
+
+    /// Before going somewhere else. An untouched row just closes and a finished one is saved.
+    /// Returns false if the row still needs fixing, and leaves it open.
+    func leave() -> Bool {
+        guard target != nil else { return true }
+        if draft == start {
+            cancel()
+            return true
+        }
+        return commit(thenNew: false)
+    }
+
+    /// Forgets everything, for when the whole ledger is replaced.
+    func reset() {
+        cancel()
+        selected = nil
+        lastDate = nil
+        lastAccount = nil
+        isSteppingBack = false
+        undoManager?.removeAllActions(withTarget: self)
+    }
+
+    // MARK: The list
+
+    func select(_ id: RegisterRow.ID?) {
+        selected = id
+        if target == nil { move(to: nil) }
+    }
+
+    func listCommand(_ command: Command, rows: [RegisterRow]) -> Bool {
+        guard target == nil else { return false }
+        let index = rows.firstIndex { $0.id == selected }
+        switch command {
+        case .up: if let index, index > 0 { select(rows[index - 1].id) } else if index == nil { select(rows.first?.id) }
+        case .down: if let index, index + 1 < rows.count { select(rows[index + 1].id) } else if index == nil { select(rows.first?.id) }
+        case .submit: if index != nil, let selected { beginEditing(selected) }
+        case .delete:
+            guard let index else { return false }
+            delete(rows[index].id)
+            // The next row down takes its place, unless the delete failed.
+            if ledger().transactions[rows[index].id.transaction]?.isDeleted == true {
+                let left = rows.filter { $0.id.transaction != rows[index].id.transaction }
+                select(left.isEmpty ? nil : left[min(index, left.count - 1)].id)
+            }
+        default: return false
+        }
+        return true
+    }
+
+    func delete(_ id: RegisterRow.ID) {
+        if case .row(let open) = target, open.transaction == id.transaction { cancel() }
+        do {
+            try apply("Delete Transaction",
+                      { try $0.setDeleted(true, id.transaction) },
+                      undo: { try $0.setDeleted(false, id.transaction) })
+        } catch { report(Self.message(error)) }
+    }
+
+    // MARK: Saving and undo
+
+    @discardableResult
+    func commit(thenNew: Bool = true) -> Bool {
+        guard let draft, target != nil else { return false }
+        // Parts left out of an old row's date come from that row, so "3/6" can't move it to another year.
+        let near = draft.original?.date ?? lastDate ?? today()
+        do {
+            let new = try draft.transaction(columns(), near: near, today: today(), enteredAt: .now, in: ledger())
+            if let old = draft.original {
+                if draft != start { try apply("Edit Transaction", { try $0.update(new) }, undo: { try $0.update(old) }) }
+            } else {
+                try apply("Add Transaction", { try $0.add(new) }, undo: { try $0.setDeleted(true, new.id) }, redo: { try $0.setDeleted(false, new.id) })
+                lastDate = new.date
+                lastAccount = draft.account
+            }
+            let wasNew = target == .new
+            selected = draft.account.map { .init(transaction: new.id, account: $0) }
+            cancel()
+            if wasNew && thenNew { openNew() }
+            return true
+        } catch let error as EntryProblem {
+            problem = error.message
+            move(to: error.place)
+        } catch {
+            problem = Self.message(error)
+        }
+        return false
+    }
+
+    private typealias Change = (inout Ledger) throws -> Void
+
+    private func apply(_ name: String, _ change: @escaping Change, undo: @escaping Change, redo: Change? = nil) throws {
+        try save(change)
+        // The failed step is no longer on top, so stepping back now would change something else.
+        isSteppingBack = false
+        registerUndo(name, change, undo: undo, redo: redo)
+    }
+
+    /// For a change made outside the register, such as renaming an account, so Command-Z covers it in order.
+    func canUndo(_ step: LedgerStep) {
+        isSteppingBack = false
+        registerUndo(step.name, step.redo, undo: step.undo)
+    }
+
+    private func registerUndo(_ name: String, _ change: @escaping Change, undo: @escaping Change, redo: Change? = nil) {
+        undoManager?.registerUndo(withTarget: self) { editor in
+            MainActor.assumeIsolated {
+                // The open row may show what is about to change.
+                if case .row = editor.target { editor.cancel() }
+                do {
+                    try editor.apply(name, undo, undo: redo ?? change)
+                } catch {
+                    editor.report(Self.message(error))
+                    editor.putBack(name, change, undo: undo, redo: redo)
+                }
+            }
+        }
+        undoManager?.setActionName(name)
+    }
+
+    /// After an undo or redo that couldn't be saved. The step has left its list by now, so this
+    /// steps back over it without touching the ledger, and it can be tried again.
+    private func putBack(_ name: String, _ change: @escaping Change, undo: @escaping Change, redo: Change?) {
+        guard let undoManager else { return }
+        let wasUndoing = undoManager.isUndoing
+        undoManager.registerUndo(withTarget: self) { editor in
+            MainActor.assumeIsolated { editor.registerUndo(name, change, undo: undo, redo: redo) }
+        }
+        undoManager.setActionName(name)
+        // One step can hold several changes. Stepping back once covers them all.
+        guard !isSteppingBack else { return }
+        isSteppingBack = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isSteppingBack else { return }
+            self.isSteppingBack = false
+            if wasUndoing { self.undoManager?.redo() } else { self.undoManager?.undo() }
+        }
+    }
+
+    /// Only messages known to hold no details.
+    static func message(_ error: any Error) -> String {
+        (error as? LedgerError)?.message ?? (error as? any DetailFreeError)?.message ?? "The change couldn't be saved. Nothing was changed."
+    }
+
+    // MARK: Typing
+
+    func text(at place: EntryPlace) -> String {
+        guard let draft else { return "" }
+        switch place {
+        case .date: return draft.date
+        case .account: return draft.accountText
+        case .payee: return draft.payee
+        case .category: return draft.choiceText
+        case .transferCategory: return draft.transferText
+        case .memo: return draft.memo
+        case .outflow: return draft.amount.outflow
+        case .inflow: return draft.amount.inflow
+        case .signed: return draft.amount.signed
+        case .part(let id, let part):
+            guard let line = draft.parts.first(where: { $0.id == id }) else { return "" }
+            switch part {
+            case .category: return line.text
+            case .outflow: return line.amount.outflow
+            case .inflow: return line.amount.inflow
+            case .signed: return line.amount.signed
+            }
+        }
+    }
+
+    func type(_ text: String, at place: EntryPlace) {
+        guard var draft, self.text(at: place) != text else { return }
+        switch place {
+        case .date: draft.date = text
+        case .account: (draft.accountText, draft.account) = (text, nil)
+        case .payee: draft.payee = text
+        case .category: (draft.choiceText, draft.choice) = (text, nil)
+        case .transferCategory: (draft.transferText, draft.transferCategory) = (text, nil)
+        case .memo: draft.memo = text
+        case .outflow: draft.amount.outflow = text
+        case .inflow: draft.amount.inflow = text
+        case .signed: draft.amount.signed = text
+        case .part(let id, let part):
+            guard let index = draft.parts.firstIndex(where: { $0.id == id }) else { return }
+            switch part {
+            case .category: (draft.parts[index].text, draft.parts[index].category) = (text, nil)
+            case .outflow: draft.parts[index].amount.outflow = text
+            case .inflow: draft.parts[index].amount.inflow = text
+            case .signed: draft.parts[index].amount.signed = text
+            }
+        }
+        self.draft = draft
+        problem = nil
+        refreshSuggestions(at: place)
+    }
+
+    func ready(_ place: EntryPlace, _ takeCursor: @escaping @MainActor (String) -> Bool) { boxes[place] = takeCursor }
+
+    /// The person clicked into a box.
+    func focused(_ place: EntryPlace) {
+        guard draft != nil, focus.place != place else { return }
+        focus.place = place
+        refreshSuggestions(at: place)
+    }
+
+    private func move(to place: EntryPlace?) {
+        focus = Focus(place: place, request: focus.request + 1)
+        // At once if the box is on screen. Otherwise it takes the cursor when it appears.
+        if let place { _ = boxes[place]?(text(at: place)) }
+        if let place { refreshSuggestions(at: place) } else { suggest([]) }
+    }
+
+    func command(_ command: Command, at place: EntryPlace) -> Bool {
+        guard draft != nil else { return false }
+        switch command {
+        case .next:
+            if let highlighted { choose(suggestions[highlighted], at: place) } else { advance(from: place) }
+        case .submit:
+            if let highlighted { choose(suggestions[highlighted], at: place) } else { commit() }
+        case .previous:
+            let places = places
+            if let index = places.firstIndex(of: place), index > 0 { move(to: places[index - 1]) }
+        case .up: highlight((highlighted ?? 0) - 1)
+        case .down:
+            if suggestions.isEmpty { refreshSuggestions(at: place, isAsked: true) }
+            highlight((highlighted ?? -1) + 1)
+        case .cancel: cancel()
+        case .delete: return false
+        }
+        return true
+    }
+
+    private var places: [EntryPlace] { draft?.places(columns(), showsAccount: showsAccount, in: ledger()) ?? [] }
+
+    private func advance(from place: EntryPlace) {
+        let places = places
+        guard let index = places.firstIndex(of: place) else { return }
+        if index + 1 < places.count { return move(to: places[index + 1]) }
+        // The last box. A split that isn't finished gets another line.
+        if let left = draft?.unassigned(columns()), left != .zero, draft?.parts.last?.category != nil {
+            let part = TransactionDraft.Part()
+            draft?.parts.append(part)
+            return move(to: .part(part.id, .category))
+        }
+        commit()
+    }
+
+    // MARK: Suggestions
+
+    private func highlight(_ index: Int) {
+        guard !suggestions.isEmpty else { return }
+        highlighted = min(max(index, 0), suggestions.count - 1)
+    }
+
+    private func suggest(_ new: [Suggestion], highlighting index: Int? = nil) {
+        suggestions = new
+        highlighted = new.isEmpty ? nil : index
+    }
+
+    /// A box that is already filled in stays quiet unless the down arrow asks.
+    private func refreshSuggestions(at place: EntryPlace, isAsked: Bool = false) {
+        guard let draft else { return suggest([]) }
+        let ledger = ledger(), typed = text(at: place).trimmingCharacters(in: .whitespaces)
+
+        func categories() -> [Suggestion] {
+            ledger.categories.values.filter { !$0.isArchived && !$0.isBuiltIn }
+                .map { Suggestion(value: .choice(.category($0.id)), name: $0.name) }
+                .sorted { ($0.name.lowercased(), $0.name) < ($1.name.lowercased(), $1.name) }
+        }
+        func accounts(besides other: RecordID<Account>?) -> [Account] {
+            ledger.accounts.values.filter { !$0.isArchived && $0.id != other }.sorted { ($0.name.lowercased(), $0.name) < ($1.name.lowercased(), $1.name) }
+        }
+        let new = Suggestion(value: .newCategory, name: "+ New Category")
+        // Something is always marked once you type, so Tab takes the best match. A finished choice needs nothing.
+        func offer(_ all: [Suggestion], isChosen: Bool, last: [Suggestion] = []) {
+            if isChosen && !isAsked { return suggest([]) }
+            suggest((isChosen ? all : Self.best(all, for: typed)) + last, highlighting: isChosen || typed.isEmpty ? nil : 0)
+        }
+
+        switch place {
+        case .payee:
+            // Never marked for you, because a new payee is as likely as an old one.
+            let matches = typed.isEmpty ? [] : Self.best(payees.map { Suggestion(value: .payee($0), name: $0) }, for: typed)
+            suggest(Array(matches.filter { $0.name != typed }.prefix(8)))
+        case .account:
+            offer(accounts(besides: nil).map { Suggestion(value: .account($0.id), name: $0.name) }, isChosen: draft.account != nil)
+        case .category:
+            let transfers = accounts(besides: draft.account).map { account in
+                let choice = TransactionDraft.Choice.transfer(account.id)
+                return Suggestion(value: .choice(choice), name: TransactionDraft.name(of: choice, in: ledger))
+            }
+            offer(categories() + transfers + [Suggestion(value: .choice(.split), name: "Split")], isChosen: draft.choice != nil, last: [new])
+        case .transferCategory:
+            offer(categories(), isChosen: draft.transferCategory != nil, last: [new])
+        case .part(let id, .category):
+            offer(categories(), isChosen: draft.parts.first { $0.id == id }?.category != nil, last: [new])
+        default:
+            suggest([])
+        }
+    }
+
+    /// Names that start with the text come first, then ones with a word that does, then the rest that contain it.
+    static func best(_ all: [Suggestion], for typed: String) -> [Suggestion] {
+        guard !typed.isEmpty else { return all }
+        func rank(_ name: String) -> Int? {
+            let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+            guard let range = name.range(of: typed, options: options) else { return nil }
+            if range.lowerBound == name.startIndex { return 0 }
+            return name.split(separator: " ").contains { $0.range(of: typed, options: options)?.lowerBound == $0.startIndex } ? 1 : 2
+        }
+        let ranked = all.compactMap { item in rank(item.name).map { (item, $0) } }
+        return (0...2).flatMap { level in ranked.filter { $0.1 == level }.map(\.0) }
+    }
+
+    func choose(_ suggestion: Suggestion) {
+        if let place = focus.place { choose(suggestion, at: place) }
+    }
+
+    private func choose(_ suggestion: Suggestion, at place: EntryPlace) {
+        switch suggestion.value {
+        case .payee(let name): draft?.payee = name
+        case .account(let id): 
+            draft?.account = id
+            draft?.accountText = suggestion.name
+        case .choice(let choice): set(choice, named: suggestion.name, at: place)
+        case .newCategory:
+            let typed = text(at: place).trimmingCharacters(in: .whitespaces)
+            let isChosen = place == .category ? draft?.choice != nil : false
+            newCategory = NewCategory(place: place, name: isChosen ? "" : typed)
+            return suggest([])
+        }
+        advance(from: place)
+    }
+
+    private func set(_ choice: TransactionDraft.Choice, named name: String, at place: EntryPlace) {
+        problem = nil
+        if case .category(let id) = choice {
+            switch place {
+            case .transferCategory:
+                draft?.transferCategory = id
+                draft?.transferText = name
+                return
+            case .part(let part, _):
+                guard let index = draft?.parts.firstIndex(where: { $0.id == part }) else { return }
+                draft?.parts[index].category = id
+                draft?.parts[index].text = name
+                return
+            default: break
+            }
+        }
+        draft?.choice = choice
+        draft?.choiceText = name
+        if choice == .split, draft?.parts.isEmpty == true { draft?.parts = [.init()] }
+    }
+
+    // MARK: New category
+
+    func addCategory() {
+        guard var form = newCategory else { return }
+        let name = form.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        func refuse(_ message: String) {
+            form.problem = message
+            newCategory = form
+        }
+        guard !name.isEmpty else { return refuse("Give it a name.") }
+        guard !ledger().categories.values.contains(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
+            return refuse("There's already a category with that name.")
+        }
+        let category = BudgetCategory(name: name, isIncome: form.isIncome)
+        // Not part of undo, because categories are never deleted.
+        do { try save { try $0.add(category) } } catch { return refuse(Self.message(error)) }
+        newCategory = nil
+        set(.category(category.id), named: name, at: form.place)
+        advance(from: form.place)
+    }
+
+    func closeNewCategory() {
+        guard let place = newCategory?.place else { return }
+        newCategory = nil
+        move(to: place)
+    }
+
+    func removePart(_ id: UUID) {
+        draft?.parts.removeAll { $0.id == id }
+        move(to: .category)
+    }
+}
+
+/// An error whose message is always safe to show, because it holds no amounts or names.
+protocol DetailFreeError: Error {
+    var message: String { get }
+}

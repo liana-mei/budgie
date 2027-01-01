@@ -4,41 +4,23 @@ import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The saved fake ledger, flattened into rows, plus the backup and export actions.
+/// The saved fake ledger, ready for the screens, plus the backup and export actions.
 @MainActor
 final class FakeLedgerModel: ObservableObject {
-    struct AccountRow: Identifiable {
-        let id: RecordID<Account>
-        let name: String
-        let balance: Money
-    }
-
-    /// One account's side of one transaction, so a transfer shows as two rows.
-    struct Row: Identifiable {
-        struct ID: Hashable {
-            let transaction: RecordID<LedgerTransaction>
-            let account: RecordID<Account>
-        }
-        let id: ID
-        let date: String
-        let account: String
-        let payee: String
-        let category: String
-        let amount: Money
-    }
-
     struct BackupRow: Identifiable {
         let backup: Backup
         let madeAt: Date?
 
         var id: String { backup.id }
-        /// Such as "Dec 31, 2001 at 4:52 PM", in the Mac's own style.
-        var when: String { madeAt?.formatted(date: .abbreviated, time: .shortened) ?? backup.day }
-    }
+        let dates: DateStyle
 
-    /// What the main area shows.
-    enum Screen: Hashable {
-        case transactions, settings
+        /// Such as "2001-12-31 at 4:52 PM", with the date as chosen in Settings.
+        var when: String {
+            guard let madeAt else { return CalendarDay(backup.day).map(dates.text) ?? backup.day }
+            let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: madeAt)
+            guard let day = CalendarDay(year: parts.year ?? 0, month: parts.month ?? 0, day: parts.day ?? 0) else { return backup.day }
+            return "\(dates.text(day)) at \(madeAt.formatted(date: .omitted, time: .shortened))"
+        }
     }
 
     enum PassphraseUse: Identifiable {
@@ -49,14 +31,25 @@ final class FakeLedgerModel: ObservableObject {
         var isExport: Bool { if case .export = self { true } else { false } }
     }
 
-    @Published private(set) var accounts: [AccountRow] = []
-    @Published private(set) var rows: [Row] = []
+    @Published private(set) var groups: [AccountGroup] = []
+    @Published private(set) var rows: [RegisterRow] = []
     @Published private(set) var netWorth = Money.zero
     @Published private(set) var backups: [BackupRow] = []
     /// Set when the saved ledger can't be opened. Only restoring a backup is possible then.
     @Published private(set) var openingProblem: StorageError?
 
-    @Published var screen = Screen.transactions
+    @Published private(set) var screen = Screen.allTransactions {
+        didSet {
+            guard screen != oldValue else { return }
+            search = ""
+            editor.select(nil)
+            loadRegister()
+        }
+    }
+    @Published var search = "" {
+        didSet { if search != oldValue { filterRows() } }
+    }
+    @Published var accountForm: AccountForm?
     @Published var askingPassphrase: PassphraseUse?
     @Published var passphrase = ""
     @Published var repeated = ""
@@ -65,9 +58,26 @@ final class FakeLedgerModel: ObservableObject {
     /// The last export, so the message can offer to show it.
     @Published var exported: URL?
 
+    private(set) lazy var editor = RegisterEditor(
+        ledger: { [weak self] in self?.ledger ?? Ledger() },
+        save: { [weak self] in try self?.save($0) },
+        columns: { UserDefaults.standard.string(forKey: AmountColumns.settingName).flatMap(AmountColumns.init) ?? .outAndIn },
+        dates: { [weak self] in self?.dates ?? DateStyle() },
+        today: { .today() },
+        report: { [weak self] in self?.notice = $0 })
+
+    private var dates: DateStyle { UserDefaults.standard.string(forKey: DateStyle.settingName).flatMap(DateStyle.init) ?? DateStyle() }
+
+    /// The lists built here show dates, so they are built again.
+    func datesChanged() { refresh() }
+
+    var ledger: Ledger { store?.ledger ?? Ledger() }
+
     private let folder: URL
     private let appID: String
     private var store: LedgerStore?
+    /// Every row of the register on screen, before searching.
+    private var register: [RegisterRow] = []
 
     init(folder: URL, appID: String) {
         self.folder = folder
@@ -85,18 +95,61 @@ final class FakeLedgerModel: ObservableObject {
         refresh()
     }
 
-    func addPurchase() {
-        attempt {
-            guard let store,
-                  let account = store.ledger.accounts.values.first(where: { $0.kind == .creditCard }),
-                  let category = store.ledger.categories.values.filter({ $0.kind == .spending }).min(by: { $0.name < $1.name })
-            else { return }
-            try store.change {
-                try $0.add(LedgerTransaction(date: CalendarDay(year: 2001, month: 12, day: 31)!, payee: "Fake New Purchase",
-                                             account: account.id, splits: [Split(category.id, Money(cents: .random(in: 100...9_999)))],
-                                             enteredAt: .now))
-            }
+    /// Goes there unless a half-typed row needs fixing first.
+    func go(to new: Screen) {
+        if editor.leave() { screen = new }
+    }
+
+    /// A form is open, so nothing else may start until it is finished.
+    var isAsking: Bool { accountForm != nil || askingPassphrase != nil }
+
+    func newTransaction() {
+        guard !isAsking else { return }
+        if screen == .settings { go(to: .allTransactions) }
+        search = ""
+        editor.beginNew()
+    }
+
+    private func save(_ change: (inout Ledger) throws -> Void) throws {
+        guard let store else { throw StorageError.cannotSave }
+        defer { refresh() }
+        try store.change(change)
+    }
+
+    // MARK: Accounts. Each form waits for a half-typed row to be finished or fixed.
+
+    func addAccount() {
+        if !isAsking, editor.leave() { accountForm = AccountForm(today: .today(), dates: dates) }
+    }
+
+    func editAccount(_ id: RecordID<Account>) {
+        guard !isAsking, editor.leave(), let account = ledger.accounts[id] else { return }
+        accountForm = AccountForm(editing: account, today: .today(), dates: dates)
+    }
+
+    func updateBalance(_ id: RecordID<Account>) {
+        guard !isAsking, editor.leave(), let account = ledger.accounts[id] else { return }
+        accountForm = AccountForm(updatingBalanceOf: account, today: .today(), dates: dates)
+    }
+
+    func canUpdateBalance(_ id: RecordID<Account>) -> Bool {
+        ledger.accounts[id].map { !$0.isInBudget && !$0.isArchived } ?? false
+    }
+
+    func saveAccount() {
+        guard let form = accountForm else { return }
+        let before = Set(ledger.accounts.keys)
+        var step: LedgerStep?
+        do {
+            try save { step = try form.apply(to: &$0, today: .today(), enteredAt: .now) }
+        } catch {
+            accountForm?.problem = (error as? AccountForm.Problem)?.message ?? RegisterEditor.message(error)
+            return
         }
+        accountForm = nil
+        if let step { editor.canUndo(step) }
+        // A new account opens, ready for its first transaction.
+        if let new = ledger.accounts.keys.first(where: { !before.contains($0) }) { go(to: .account(new)) }
     }
 
     // MARK: Backup and export
@@ -120,6 +173,8 @@ final class FakeLedgerModel: ObservableObject {
                 store = try LedgerStore.recover(from: source, folder: folder, appID: appID)
                 openingProblem = nil
             }
+            // The undo steps belong to the old data. A restore that fails keeps them.
+            editor.reset()
         }
     }
 
@@ -204,28 +259,43 @@ final class FakeLedgerModel: ObservableObject {
 
     private func refresh() {
         backups = LedgerStore.backups(in: folder)
-            .map { BackupRow(backup: $0, madeAt: $0.madeAt) }
+            .map { BackupRow(backup: $0, madeAt: $0.madeAt, dates: dates) }
             .sorted { ($0.madeAt ?? .distantPast) > ($1.madeAt ?? .distantPast) }
         // Added to any other message, never in place of it.
         if let problem = store?.backupProblem { notice = [notice, problem.message].compactMap { $0 }.joined(separator: "\n\n") }
         guard let ledger = store?.ledger else { return }
-        let balances = ledger.balances()
-        accounts = ledger.accounts.values
-            .sorted { $0.name < $1.name }
-            .map { AccountRow(id: $0.id, name: $0.name, balance: balances[$0.id] ?? .zero) }
+        groups = AccountGroup.all(in: ledger)
         netWorth = ledger.netWorth()
-        rows = ledger.activeTransactions().reversed().flatMap { transaction in
-            let names = transaction.lines.compactMap { $0.category.flatMap { ledger.categories[$0]?.name } }
-            return transaction.lines.compactMap { line in
-                line.account.map { account in
-                    Row(id: .init(transaction: transaction.id, account: account),
-                        date: transaction.date.text,
-                        account: ledger.accounts[account]?.name ?? "",
-                        payee: transaction.payee,
-                        category: names.isEmpty ? "Transfer" : names.joined(separator: ", "),
-                        amount: line.amount)
-                }
-            }
+        // A restore can bring back a ledger without the account on screen.
+        if case .account(let id) = screen, ledger.accounts[id] == nil { screen = .allTransactions }
+        loadRegister()
+    }
+
+    // MARK: Register
+
+    /// The account on screen, or nil when every account is.
+    var account: AccountGroup.Row? {
+        guard case .account(let id) = screen else { return nil }
+        return groups.lazy.flatMap(\.rows).first { $0.id == id }
+    }
+
+    private func loadRegister() {
+        switch screen {
+        case .allTransactions:
+            register = ledger.register()
+            editor.account = nil
+        case .account(let id):
+            register = ledger.register(for: id)
+            editor.account = id
+        case .settings:
+            register = []
         }
+        filterRows()
+    }
+
+    private func filterRows() {
+        rows = search.isEmpty ? register : register.filter { $0.matches(search, dates: dates) || editor.target == .row($0.id) }
     }
 }
+
+extension StorageError: DetailFreeError {}
