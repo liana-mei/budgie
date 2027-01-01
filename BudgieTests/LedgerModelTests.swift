@@ -44,6 +44,71 @@ final class LedgerModelTests: XCTestCase {
         XCTAssertEqual(model.groups.map(\.total).total(), model.netWorth)
     }
 
+    func testResettingTheBudgetCanBeUndone() throws {
+        let model = open(), undo = UndoManager()
+        undo.groupsByEvent = false
+        model.editor.undoManager = undo
+        let before = model.ledger
+        undo.beginUndoGrouping()
+        model.resetBudget()
+        undo.endUndoGrouping()
+        XCTAssertEqual(model.ledger.budgetStart, BudgetMonth(.today()))
+        XCTAssertTrue(model.ledger.assigned.values.allSatisfy { $0 == .zero })
+        XCTAssertEqual(model.ledger.transactions, before.transactions)
+        undo.undo()
+        XCTAssertEqual(model.ledger, before)
+        undo.redo()
+        XCTAssertEqual(model.ledger.budgetStart, BudgetMonth(.today()))
+    }
+
+    /// Both ways in: the button on the Budget screen, and Reset Budget in Settings.
+    func testABudgetCanBeStartedWhenThereIsNone() {
+        for reset in [false, true] {
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            do {
+                let model = open(nil)
+                model.go(to: .budget)
+                XCTAssertNil(model.budgetEditor.sheet)
+                if reset { model.resetBudget() } else { model.budgetEditor.start() }
+                XCTAssertNotNil(model.budgetEditor.sheet)
+                XCTAssertNil(model.notice)
+            }
+            XCTAssertEqual(open(nil).ledger.budgetStart, BudgetMonth(.today()))
+        }
+    }
+
+    func testStartingOverKeepsABackup() throws {
+        let model = open(), year = model.ledger
+        let row = try XCTUnwrap(model.rows.first)
+        model.editor.delete(row.id)
+        let changed = model.ledger
+        XCTAssertNotEqual(changed, year)
+        model.startOver()
+        XCTAssertEqual(model.ledger, year)
+        XCTAssertTrue(LedgerStore.backups(in: folder).contains { $0.reason == "Before a restore" })
+    }
+
+    func testTheBudgetFollowsTheLedgerAndKeepsAnUnfinishedAmount() throws {
+        let model = open()
+        model.resetBudget()
+        model.go(to: .budget)
+        XCTAssertTrue(model.rows.isEmpty)
+        let slot = try XCTUnwrap(model.budgetEditor.sheet?.slots(in: BudgetMonth(.today())).first)
+        model.budgetEditor.edit(slot)
+        model.budgetEditor.type("ten")
+        model.go(to: .allTransactions)
+        XCTAssertEqual(model.screen, .budget)
+        model.budgetEditor.type("10")
+        model.go(to: .allTransactions)
+        XCTAssertEqual(model.screen, .allTransactions)
+        XCTAssertEqual(model.ledger.assigned[slot], Money(cents: 1_000))
+        model.go(to: .budget)
+        model.find()
+        XCTAssertEqual(model.screen, .allTransactions)
+        XCTAssertTrue(model.wantsSearch)
+    }
+
     func testAChangedCategoryReachesTheScreens() throws {
         let model = open()
         let category = try XCTUnwrap(model.ledger.categories.values.first { $0.name == "Fake Groceries" })

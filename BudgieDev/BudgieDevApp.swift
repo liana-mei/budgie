@@ -6,7 +6,7 @@ struct BudgieDevApp: App {
     @StateObject private var model = LedgerModel(
         folder: Startup.storage(for: .budgieDev).folder, appID: AppIdentity.budgieDev.appID, ledgerName: "Fake Ledger",
         importMessage: "Fake data only. Never choose a file from your bank.",
-        startingWith: { try FakeDataGenerator(seed: 1).year() })
+        startingWith: { try FakeDataGenerator(seed: 1).year(through: .today()) })
 
     var body: some Scene {
         Window("Budgie Dev", id: "main") {
@@ -25,6 +25,11 @@ struct BudgieDevApp: App {
                     .keyboardShortcut("i", modifiers: [.command, .shift])
                     .disabled(model.openingProblem != nil || model.isAsking)
                 Button("Clean Up Imported Payees") { model.cleanUpPayees() }
+                    .disabled(model.openingProblem != nil || model.isAsking)
+            }
+            CommandGroup(after: .textEditing) {
+                Button("Find") { model.find() }
+                    .keyboardShortcut("f")
                     .disabled(model.openingProblem != nil || model.isAsking)
             }
             // Settings is a screen in the main window, not a window of its own.

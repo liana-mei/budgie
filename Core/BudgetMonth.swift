@@ -7,6 +7,9 @@ public struct BudgetMonth: Hashable, Comparable, Sendable {
 
     init(number: Int) { self.number = number }
 
+    /// Stops at the first and last months there are.
+    public func adding(_ months: Int) -> BudgetMonth { BudgetMonth(number: min(max(number + months, 12), 9999 * 12 + 11)) }
+
     /// Reads only the form 2001-01.
     public init?(_ text: String) {
         guard let first = CalendarDay(text + "-01") else { return nil }

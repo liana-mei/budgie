@@ -180,6 +180,14 @@ public struct Ledger: Equatable, Sendable, Redacted {
         assigned = assigned.mapValues { _ in .zero }
     }
 
+    /// Puts an earlier budget back, for undo. Anything assigned since becomes zero.
+    public mutating func restoreBudget(of old: Ledger) throws(LedgerError) {
+        guard let start = old.budgetStart else { throw .beforeBudget }
+        for (slot, amount) in old.assigned { try check(slot.target, amount) }
+        budgetStart = start
+        assigned = assigned.mapValues { _ in .zero }.merging(old.assigned) { $1 }
+    }
+
     private func check(_ target: BudgetSlot.Target, _ amount: Money) throws(LedgerError) {
         guard amount.fitsInLine else { throw .amountTooLarge }
         switch target {

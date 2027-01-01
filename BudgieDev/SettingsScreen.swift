@@ -129,6 +129,33 @@ private struct SavesSettings: View {
             }
 
             Section {
+                LabeledContent("Replace everything with new made-up data") {
+                    TextButton("Start Over…") { model.isStartingOver = true }
+                        .confirmationDialog("Replace everything in the fake ledger?", isPresented: $model.isStartingOver) {
+                            Button("Start Over") { model.startOver() }
+                        } message: {
+                            Text("Anything you added or changed goes too. The current data is backed up first.")
+                        }
+                }
+            } header: {
+                Text("Fake Ledger")
+            }
+
+            Section {
+                LabeledContent("Start again from this month") {
+                    TextButton("Reset Budget…") { model.isResettingBudget = true }
+                        .confirmationDialog("Reset the budget?", isPresented: $model.isResettingBudget) {
+                            Button("Reset Budget") { model.resetBudget() }
+                        } message: {
+                            Text("Every assigned amount is cleared, and so is anything left over or overspent from earlier months. "
+                                + "Transactions keep their categories.")
+                        }
+                }
+            } header: {
+                Text("Budget")
+            }
+
+            Section {
                 LabeledContent(model.hasRecoveryCode ? "Saved" : "Not saved yet") {
                     TextButton("New Code…") { model.newRecoveryCode() }
                 }
@@ -169,8 +196,9 @@ private struct SavesSettings: View {
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         do {
-            for file in FakeBankFiles.all { try Data(file.text.utf8).write(to: folder.appending(path: file.name), options: .withoutOverwriting) }
-            model.notice = "Saved \(FakeBankFiles.all.count) made-up bank files."
+            let files = FakeBankFiles.all(in: FakeBankFiles.recent(.today()))
+            for file in files { try Data(file.text.utf8).write(to: folder.appending(path: file.name), options: .withoutOverwriting) }
+            model.notice = "Saved \(files.count) made-up bank files."
         } catch { model.notice = "The files couldn't all be saved. Some may already be in that folder." }
     }
 }

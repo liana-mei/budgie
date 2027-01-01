@@ -4,6 +4,7 @@ import SwiftUI
 
 /// What the main area shows.
 enum Screen: Hashable {
+    case budget
     case allTransactions
     case account(RecordID<Account>)
     case settings(SettingsTab)
@@ -11,6 +12,8 @@ enum Screen: Hashable {
     var isInSettings: Bool {
         if case .settings = self { true } else { false }
     }
+
+    var isRegister: Bool { self != .budget && !isInSettings }
 }
 
 enum SettingsTab: String, CaseIterable, Identifiable {
@@ -39,11 +42,10 @@ struct Sidebar: View {
 
     private var list: some View {
         List(selection: selection) {
-            Label("All Transactions", systemImage: "list.bullet")
-                .font(theme.navigation)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background { highlight(.allTransactions) }
-                .tag(Screen.allTransactions)
+            place("Budget", "envelope", .budget)
+            place("All Transactions", "list.bullet", .allTransactions)
+            Divider().selectionDisabled()
+            line("Net worth", netWorth).selectionDisabled()
             ForEach(groups) { group in
                 // A row, not a section heading, because macOS gives headings a different right edge.
                 // The same size as the accounts, so the decimal points line up. Capitals and color set it apart.
@@ -66,13 +68,20 @@ struct Sidebar: View {
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
                 Divider()
-                line("Net worth", netWorth)
                 link("Add Account", "plus.circle", action: addAccount)
                     .foregroundStyle(theme.quiet)
                 settingsLink
             }
             .padding([.horizontal, .bottom])
         }
+    }
+
+    private func place(_ name: String, _ symbol: String, _ place: Screen) -> some View {
+        Label(name, systemImage: symbol)
+            .font(theme.navigation)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { highlight(place) }
+            .tag(place)
     }
 
     /// The list can clear its selection, but some screen is always showing.

@@ -27,7 +27,7 @@ final class LedgerModelImportTests: XCTestCase {
     }
 
     private func choose(_ index: Int, _ model: LedgerModel) throws {
-        model.openBankFile(Data(FakeBankFiles.all[index].text.utf8), named: FakeBankFiles.all[index].name)
+        model.openBankFile(Data(FakeBankFiles.all()[index].text.utf8), named: FakeBankFiles.all()[index].name)
         XCTAssertNotNil(model.importForm)
     }
 

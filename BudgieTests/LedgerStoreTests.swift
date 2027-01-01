@@ -187,6 +187,24 @@ final class LedgerStoreTests: XCTestCase {
         XCTAssertEqual(store.ledger.budgetStart?.text, "2001-01", "It doesn't move")
     }
 
+    func testABudgetCanBeStartedOnItsOwn() throws {
+        try saveVersion1(category: UUID())
+        do {
+            let store = try open()
+            XCTAssertNil(store.ledger.budgetStart)
+            try store.change { _ in }
+            XCTAssertNil(store.ledger.budgetStart)
+            try store.startBudget()
+            XCTAssertEqual(store.ledger.budgetStart, BudgetMonth(day))
+        }
+        let started = BudgetMonth(day)
+        day = CalendarDay("2001-12-05")!
+        let store = try open()
+        XCTAssertEqual(store.ledger.budgetStart, started, "It was saved")
+        try store.startBudget()
+        XCTAssertEqual(store.ledger.budgetStart, started, "It doesn't move")
+    }
+
     func testTheStartOfTheBudgetCannotBeLost() throws {
         let store = try open(), card = Account(name: "Fake Card", kind: .creditCard)
         try store.change { try $0.add(card) }

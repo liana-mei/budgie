@@ -123,7 +123,13 @@ public final class LedgerStore {
     func contents() throws(StorageError) -> Data { try database().contents() }
 
     /// Applies a change and saves it. If the ledger refuses it or it can't be saved, nothing changes.
-    public func change(_ work: (inout Ledger) throws -> Void) throws {
+    public func change(_ work: (inout Ledger) throws -> Void) throws { try change(savingStart: false, work) }
+
+    /// Starts the budget this month without changing anything else. Does nothing if it has already started.
+    public func startBudget() throws { try change(savingStart: true) { _ in } }
+
+    /// The start alone isn't a change worth saving, unless it was asked for.
+    private func change(savingStart: Bool, _ work: (inout Ledger) throws -> Void) throws {
         backUpIfNeeded()
         var new = ledger
         // The budget starts with the first thing saved, or the first after an upgrade from before there was one.
@@ -131,7 +137,7 @@ public final class LedgerStore {
         startBudget()
         let before = new
         try work(&new)
-        guard new != before else { return }
+        guard new != (savingStart ? ledger : before) else { return }
         // A budget that has started can't be lost, or it would quietly start again from today.
         guard ledger.budgetStart == nil || new.budgetStart != nil else { throw StorageError.cannotSave }
         startBudget()
@@ -266,6 +272,9 @@ public final class LedgerStore {
     public func restore(export file: Data, passphrase: String) throws(StorageError) {
         try replaceEverything(with: Backup.ledger(in: EncryptedExport.open(file, passphrase: passphrase, appID: appID)))
     }
+
+    /// Puts a whole new ledger in place of this one, which is backed up first.
+    public func startOver(with new: Ledger) throws(StorageError) { try replaceEverything(with: new) }
 
     /// The new ledger has already been read and checked. The current one is backed up before it is replaced.
     private func replaceEverything(with new: Ledger) throws(StorageError) {

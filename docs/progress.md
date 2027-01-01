@@ -19,7 +19,7 @@ Update this file in the same pull request as the work. The spec says what each s
 - [x] Phase 1.7a: ready-made themes, light and dark, text size (built before 1.5b)
 - [x] Phase 1.7b: editing colors and fonts, your own themes, theme files
 - [x] Phase 2a: budget math, saving assigned amounts (built before 1.5b)
-- [ ] Phase 2b: Budget screen, Reset Budget in Settings
+- [x] Phase 2b: Budget screen, Reset Budget in Settings
 
 ## Notes for the next session
 
@@ -46,8 +46,13 @@ Update this file in the same pull request as the work. The spec says what each s
 - Hover notes are small windows the app places itself. The Mac's popover opened far from the icon.
 - `Ledger.budget(through:)` in `Core/Budget.swift` works out every month from the start of the budget. Nothing it returns is saved. Only the assigned amounts and the first month are.
 - The store starts the budget with the first change it saves. A ledger from before version 6 of the database starts in the month of its next change, so until then it has no budget to show.
-- Resetting the budget sets amounts to zero instead of removing them, because saving never removes a record. It can't be undone yet. Add that with its button.
-- Uncategorized money coming in stays in the Uncategorized row, where it can hide uncategorized spending. The Budget screen should make that clear.
+- Resetting the budget sets amounts to zero instead of removing them, because saving never removes a record.
+- Uncategorized money coming in stays in the Uncategorized row, where it can hide uncategorized spending. A note on that row says so.
+- `BudgetSheet` works out what the Budget screen lists, and `BudgetEditor` handles its months and typing. Only the row being typed in is drawn again, because twelve months of many categories is slow to draw.
+- A refund on one card, with unfunded spending on another, can show a negative amount set aside for the first card.
+- Budgie Dev's made-up data ends today. Start Over in the Saves tab of its Settings replaces an older fake ledger, after backing it up. Tests keep using 2001.
+- The search box is the app's own, because the Mac's built-in one always keeps a wide gap between itself and the buttons beside it.
+- For later: moving money from one category to another in one step.
 - The sidebar is laid out by `SidebarLayout`, not the Mac's split view, which floats it in a panel with a gap around it. The register no longer runs under it in the app, but one of its tests still covers that.
 - The sidebar's list has its own highlight turned off, so the theme's shows instead.
 - The Screens folder is shared code, but only Budgie Dev uses it so far. Its `LedgerModel` does the saving, searching, restoring and exporting. The main window and Settings screen are still in BudgieDev. Budgie doesn't link Core or Storage yet. It will once it has something to show.

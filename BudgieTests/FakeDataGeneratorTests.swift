@@ -38,6 +38,20 @@ final class FakeDataGeneratorTests: XCTestCase {
         }
     }
 
+    /// As Budgie Dev does it, in any month and on any day.
+    func testTheYearCanEndOnAnyDay() throws {
+        for text in ["2001-01-01", "2001-02-28", "2001-07-25", "2001-12-31"] {
+            let today = CalendarDay(text)!, ledger = try FakeDataGenerator(seed: 1).year(through: today), last = BudgetMonth(today)
+            XCTAssertEqual(ledger.budgetStart, last.adding(-11))
+            XCTAssertEqual(ledger.transactions.values.map(\.date).min(), last.adding(-11).firstDay)
+            XCTAssertTrue(ledger.transactions.values.allSatisfy { $0.date <= today })
+            XCTAssertEqual(ledger.budget(through: last).count, 12)
+            let files = FakeBankFiles.recent(today)
+            XCTAssertLessThan(files, last)
+            for file in FakeBankFiles.all(in: files) { XCTAssertNoThrow(try BankFile(Data(file.text.utf8)), file.name) }
+        }
+    }
+
     func testSizeCanBeChosen() throws {
         let fixed = try FakeDataGenerator(seed: 1).year(purchasesPerMonth: 0).transactions.count
         XCTAssertEqual(try FakeDataGenerator(seed: 1).year(purchasesPerMonth: 100).transactions.count, fixed + 1_200)
