@@ -38,7 +38,7 @@ struct FakeDataGenerator: Sendable {
     }
 
     /// Every month has the same budget, pay, rent, a split purchase, a refund, a card payment, an investment and a new
-    /// brokerage balance. It also has two identical coffees on one day, because imports must keep both.
+    /// brokerage balance. Interest comes every month too, a bonus once, and a deposited check in a few. It also has two identical coffees on one day, because imports must keep both.
     /// It covers the twelve months up to `today`. Only Budgie Dev moves it out of 2001, while it runs.
     func year(purchasesPerMonth: Int = 20, through today: CalendarDay = CalendarDay("2001-12-31")!) throws(LedgerError) -> Ledger {
         func date(_ month: Int, _ day: Int) -> CalendarDay {
@@ -122,6 +122,16 @@ struct FakeDataGenerator: Sendable {
             let drift = Money(cents: .random(in: -20_000...30_000, using: &random))
             let balance = ledger.balance(of: brokerage, through: end) + drift
             if end <= today { try ledger.updateBalance(id: .init(random.uuid()), of: brokerage, to: balance, on: end) }
+        }
+
+        // Other income comes last, so everything above stays the same for each seed.
+        for month in 1...12 {
+            try enter(date(month, 28), checking, "Fake Bank", [("Fake Interest", -.random(in: 150...900, using: &random))], isIncome: true)
+        }
+        try enter(date(11, 14), checking, "Fake Employer", [("Fake Bonus", -.random(in: 120_000...180_000, using: &random))], isIncome: true)
+        for month in (1...12).shuffled(using: &random).prefix(4) {
+            let day = date(month, .random(in: 1...28, using: &random))
+            try enter(day, checking, "Fake Check Deposit", [("Fake Other Income", -.random(in: 2_500...30_000, using: &random))], isIncome: true)
         }
 
         ledger.resetBudget(from: BudgetMonth(date(1, 1)))

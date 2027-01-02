@@ -61,13 +61,17 @@ final class LedgerModel: ObservableObject {
             guard screen != oldValue else { return }
             endArrival()
             search = ""
+            chartPart = nil
             editor.select(nil)
             editor.closeSource()
             loadRegister()
             loadBackups()
             if screen == .budget { budgetEditor.refresh() }
+            if screen == .charts { chartViewer.refresh() }
         }
     }
+    /// The part of a chart whose transactions are listed, in place of all of them.
+    @Published private(set) var chartPart: ChartPart?
     /// Puts the cursor in the search box.
     @Published var wantsSearch = false
     @Published var search = "" {
@@ -114,6 +118,12 @@ final class LedgerModel: ObservableObject {
         record: { [weak self] in self?.editor.canUndo($0) },
         begin: { [weak self] in try self?.startBudget() },
         today: { .today() })
+
+    private(set) lazy var chartViewer = ChartViewer(
+        ledger: { [weak self] in self?.ledger ?? Ledger() },
+        palette: { (UserDefaults.standard.string(forKey: CategoryPalette.settingName).flatMap(CategoryPalette.init) ?? CategoryPalette()).choices },
+        today: { .today() },
+        list: { [weak self] in self?.list($0) })
 
     private var uses24Hours: Bool { UserDefaults.standard.object(forKey: ClockTime.settingName) as? Bool ?? ClockTime.macUses24Hours }
     private var dates: DateStyle { UserDefaults.standard.string(forKey: DateStyle.settingName).flatMap(DateStyle.init) ?? DateStyle() }
@@ -179,6 +189,7 @@ final class LedgerModel: ObservableObject {
         guard !isAsking else { return }
         guard showRegister() else { return }
         search = ""
+        showEverything()
         editor.beginNew()
     }
 
@@ -502,6 +513,7 @@ final class LedgerModel: ObservableObject {
         if case .account(let id) = screen, new.accounts[id] == nil { screen = .allTransactions } else { loadRegister() }
         categoryEditor.refresh()
         if screen == .budget { budgetEditor.refresh() }
+        if screen == .charts { chartViewer.refresh() }
     }
 
     /// Only the Saves tab and the recovery screen list them.
@@ -520,15 +532,36 @@ final class LedgerModel: ObservableObject {
         return groups.lazy.flatMap(\.rows).first { $0.id == id }
     }
 
+    private func list(_ part: ChartPart) {
+        go(to: .allTransactions)
+        guard screen == .allTransactions else { return }
+        chartPart = part
+        loadRegister()
+    }
+
+    /// Back to every transaction.
+    func showEverything() {
+        guard chartPart != nil else { return }
+        chartPart = nil
+        loadRegister()
+    }
+
+    /// The row being edited stays, whatever it holds.
+    private func keepOnly(_ part: ChartPart) {
+        let wanted = ledger.charted(part.scope, in: part.categories, during: part.months)
+        register.removeAll { !wanted.contains($0.id.transaction) && editor.target != .row($0.id) }
+    }
+
     private func loadRegister() {
         switch screen {
         case .allTransactions:
             register = ledger.register()
+            if let chartPart { keepOnly(chartPart) }
             editor.account = nil
         case .account(let id):
             register = ledger.register(for: id)
             editor.account = id
-        case .budget, .settings:
+        case .budget, .charts, .settings:
             register = []
         }
         filterRows()

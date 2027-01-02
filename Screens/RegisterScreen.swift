@@ -53,6 +53,9 @@ struct RegisterScreen: View {
     let matches: [RecordID<LedgerTransaction>: [MatchChoice]]
     var arrival: Arrival?
     let search: String
+    /// Set when only part of a chart is listed.
+    var part: ChartPart?
+    var showEverything: () -> Void = {}
 
     private static let newRow = "new"
     /// Centers the icons between the edge and the date.
@@ -88,6 +91,23 @@ struct RegisterScreen: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(theme.title).foregroundStyle(theme.text).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
+                if let part {
+                    Button(action: showEverything) {
+                        HStack(spacing: 6) {
+                            Text(part.title).lineLimit(1)
+                            Image(systemName: "xmark")
+                        }
+                        .font(theme.body)
+                        .foregroundStyle(theme.accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background { Capsule().fill(theme.banner) }
+                        .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show all transactions")
+                    .accessibilityLabel("\(part.title). Show all transactions")
+                }
                 Spacer()
                 if let balance { BalanceText(money: balance, isTotal: true) }
             }

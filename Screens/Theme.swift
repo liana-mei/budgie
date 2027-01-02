@@ -152,6 +152,9 @@ struct Theme: Sendable {
     var title: Font { font(headerFace, baseSize + 9).weight(.semibold) }
     var body: Font { font(headerFace, baseSize) }
     var ledger: Font { font(ledgerFace, baseSize).weight(.light) }
+    /// For the one line that matters most among others.
+    var bodyBold: Font { font(headerFace, baseSize).weight(.bold) }
+    var ledgerBold: Font { font(ledgerFace, baseSize).weight(.bold) }
     var ledgerTotal: Font { font(ledgerFace, baseSize + 5).weight(.regular) }
 
     var text: Color { color(textShade) }
@@ -187,6 +190,16 @@ struct Theme: Sendable {
     /// Your own colors look the same in light and dark mode.
     func category(_ name: CategoryColor) -> Color {
         color(name.hex.map { Shade(light: $0, dark: $0) } ?? categoryShades[name] ?? quietShade)
+    }
+
+    /// In a chart, where a category without a color is grey.
+    func series(_ one: ChartSheet.Series?) -> Color {
+        switch one?.id {
+        // The Net chart is the only place where money in and out is green and red.
+        case .income: category(.forest)
+        case .spending: category(.brick)
+        default: one?.color.map(category) ?? quiet
+        }
     }
 
     /// Behind a category's name. Pale enough to read the name on it, and grey without a color.

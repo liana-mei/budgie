@@ -6,6 +6,7 @@ import SwiftUI
 enum Screen: Hashable {
     case budget
     case allTransactions
+    case charts
     case account(RecordID<Account>)
     case settings(SettingsTab)
 
@@ -13,7 +14,7 @@ enum Screen: Hashable {
         if case .settings = self { true } else { false }
     }
 
-    var isRegister: Bool { self != .budget && !isInSettings }
+    var isRegister: Bool { self != .budget && self != .charts && !isInSettings }
 }
 
 enum SettingsTab: String, CaseIterable, Identifiable {
@@ -46,6 +47,7 @@ struct Sidebar: View {
         List(selection: selection) {
             place("Budget", "envelope", .budget)
             place("All Transactions", "list.bullet", .allTransactions, count: reviewCount)
+            place("Charts", "chart.bar", .charts)
             Divider().selectionDisabled()
             line("Net worth", netWorth).selectionDisabled()
             ForEach(groups) { group in

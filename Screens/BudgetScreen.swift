@@ -66,11 +66,11 @@ struct BudgetScreen: View {
                 }
             }
             HStack(spacing: 24) {
-                ForEach(BudgetEditor.Span.allCases) { span in tab(span.rawValue, isChosen: span == editor.span) { editor.choose(span) } }
+                ForEach(BudgetEditor.Span.allCases) { span in TabButton(span.rawValue, isChosen: span == editor.span) { editor.choose(span) } }
                 if editor.span != .month {
                     Rectangle().fill(theme.line).frame(width: 1, height: theme.scaled(16))
-                    tab("By Month", isChosen: !editor.isTotal) { editor.addUp(false) }
-                    tab("Total", isChosen: editor.isTotal) { editor.addUp(true) }
+                    TabButton("By Month", isChosen: !editor.isTotal) { editor.addUp(false) }
+                    TabButton("Total", isChosen: editor.isTotal) { editor.addUp(true) }
                 }
                 Spacer()
                 if let problem = editor.problem { Text(problem).font(theme.body).foregroundStyle(theme.moneyOut).lineLimit(1) }
@@ -87,19 +87,6 @@ struct BudgetScreen: View {
         .disabled(!isOn)
         .help(name)
         .accessibilityLabel(name)
-    }
-
-    private func tab(_ name: String, isChosen: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(name)
-                .font(theme.body)
-                .foregroundStyle(isChosen ? theme.accent : theme.quiet)
-                .padding(.vertical, 8)
-                .overlay(alignment: .bottom) { if isChosen { Rectangle().fill(theme.accent).frame(height: 2) } }
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
     // MARK: Table

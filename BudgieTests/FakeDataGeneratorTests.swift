@@ -38,6 +38,14 @@ final class FakeDataGeneratorTests: XCTestCase {
         }
     }
 
+    func testIncomeHasSeveralSources() throws {
+        for ledger in try ledgers() {
+            let income = ledger.activeTransactions().filter { $0.lines.contains { $0.category.flatMap { ledger.categories[$0]?.kind } == .income } }
+            XCTAssertEqual(Dictionary(grouping: income) { ledger.categories[$0.lines[1].category!]!.name }.mapValues(\.count),
+                           ["Fake Salary": 24, "Fake Interest": 12, "Fake Bonus": 1, "Fake Other Income": 4])
+        }
+    }
+
     /// As Budgie Dev does it, in any month and on any day.
     func testTheYearCanEndOnAnyDay() throws {
         for text in ["2001-01-01", "2001-02-28", "2001-07-25", "2001-12-31"] {
