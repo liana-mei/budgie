@@ -72,10 +72,13 @@ struct FakeLedgerView: View {
                 } else if model.screen == .budget {
                     BudgetScreen(editor: model.budgetEditor)
                         .onAppear { model.editor.undoManager = undoManager }
+                } else if model.screen == .charts {
+                    ChartsScreen(viewer: model.chartViewer)
+                        .onAppear { model.editor.undoManager = undoManager }
                 } else {
                     RegisterScreen(editor: model.editor, title: model.account?.name ?? "All Transactions", balance: model.account?.balance,
                                    rows: model.rows, longest: model.longestAmounts, ledger: model.ledger, matches: model.matches, arrival: model.arrival,
-                                   search: model.search)
+                                   search: model.search, part: model.chartPart, showEverything: model.showEverything)
                         .toolbar {
                             // Without this, everything sits at the left.
                             ToolbarSpacer(.flexible, placement: .primaryAction)

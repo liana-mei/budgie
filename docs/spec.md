@@ -380,8 +380,17 @@ CloudKit [isn't available](https://developer.apple.com/help/account/reference/su
 | Net worth | Assets, debts and net over time | Includes tracking accounts; market change shown separately from contributions |
 | Spending by category | Stacked bars per month, $ or % | Excludes transfers; investing contributions can be switched on |
 | Income by source | Stacked bars per month, $ or % | Excludes market change |
+| Net | Income above zero and spending below it for each month, with a line for what was left | Counts the same as the two charts above |
 
 Refunds reduce their category. If a category is net negative for a month, the $ view shows it below zero and the % view leaves it out with a note. Clicking a bar opens its transactions.
+
+- Charts is in the sidebar, under All Transactions. The months shown are the last 12, this year, or all of them.
+- Spending and Income stack the top-level categories. Choosing one in the list beside the chart shows what is inside it, with its own amounts as "Other". Choosing one with nothing inside lists its transactions.
+- Spending counts whatever paid for it, tracking accounts too, so it can be more than the Budget screen shows. Money moved between the budget and tracking accounts, such as investing and paying off a loan, is left out of both charts. A checkbox adds it to Spending and Net.
+- Uncategorized transactions have their own grey part in Spending. Uncategorized money coming in lowers it, and can take it below zero.
+- A category with no color of its own gets a standard one that isn't used beside it, in this chart only. It stays the same when the months change.
+- Net is green for income and red for spending, and the line is the text color. Nothing else in the app uses green and red this way. It has no % view. Pointing at a month shows all three amounts, and the line stops at the last month with anything in it.
+- The transactions behind a bar are listed in All Transactions, under a label saying what they are. Clicking the label shows everything again.
 
 With balances only, net worth is accurate only on dates you entered a balance. The chart marks those dates and holds the last value between them.
 
@@ -421,7 +430,7 @@ Each phase ends with something you can use and a check it must pass. Real data w
 | 1. Ledger | Accounts, splits, transfers, CSV import, payee cleanup, reconciliation, scheduled items, backups | Importing overlapping files adds no duplicates; a backup restores exactly; then one real statement reconciles to the cent |
 | 2. Budget | Monthly assignments, cards, tracking accounts, past and future months | The worked month above matches; the balance check holds on random data |
 | 3. Categorization | Rules, history, local model, bulk and retroactive changes | A bulk change can be fully undone; the build rejects cloud models |
-| 4. Charts | The three charts | Chart totals equal ledger totals |
+| 4. Charts | The four charts | Chart totals equal ledger totals |
 | 5. Plaid | Bank feeds next to CSV | A bank switched from CSV to Plaid creates no duplicates |
 | 6. iCloud and iPhone | Sync, then the iPhone app | Two devices edited offline, including the same split, end up identical and balanced |
 
@@ -454,6 +463,11 @@ Phase 2 comes next, before 5b, 5c and 6, in two parts:
 
 - 2a: the budget math, and saving what is assigned.
 - 2b: the Budget screen and Reset Budget.
+
+Phase 4 was started after 5b, before 5c, 6 and Phase 3, in two parts:
+
+- 4a: the Spending, Income and Net charts.
+- 4b: the Net Worth chart.
 
 ### Left out
 

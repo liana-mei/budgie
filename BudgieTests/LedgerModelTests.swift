@@ -78,6 +78,23 @@ final class LedgerModelTests: XCTestCase {
         }
     }
 
+    func testClickingAChartListsItsTransactions() throws {
+        let model = open(), all = model.rows.count
+        model.go(to: .charts)
+        XCTAssertTrue(model.rows.isEmpty)
+        model.chartViewer.span = .all
+        let series = try XCTUnwrap(model.chartViewer.sheet.series.first { !$0.canOpen })
+        model.chartViewer.list(series.id)
+        XCTAssertEqual(model.screen, .allTransactions)
+        XCTAssertNotNil(model.chartPart)
+        XCTAssertTrue(!model.rows.isEmpty && model.rows.count < all)
+        XCTAssertTrue(model.rows.allSatisfy { $0.categories.contains { series.categories.contains($0.id) } })
+        // A new row would be hidden otherwise.
+        model.newTransaction()
+        XCTAssertNil(model.chartPart)
+        XCTAssertEqual(model.rows.count, all)
+    }
+
     func testStartingOverKeepsABackup() throws {
         let model = open(), year = model.ledger
         let row = try XCTUnwrap(model.rows.first)

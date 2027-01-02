@@ -20,6 +20,8 @@ Update this file in the same pull request as the work. The spec says what each s
 - [x] Phase 1.7b: editing colors and fonts, your own themes, theme files
 - [x] Phase 2a: budget math, saving assigned amounts (built before 1.5b)
 - [x] Phase 2b: Budget screen, Reset Budget in Settings
+- [x] Phase 4a: Spending, Income and Net charts (built before 1.5c)
+- [ ] Phase 4b: Net Worth chart, with market change in small bars under it
 
 ## Notes for the next session
 
@@ -52,6 +54,9 @@ Update this file in the same pull request as the work. The spec says what each s
 - A refund on one card, with unfunded spending on another, can show a negative amount set aside for the first card.
 - Budgie Dev's made-up data ends today, or on the 15th if today is earlier, so some of it can be dated ahead. Start Over in the Saves tab of its Settings replaces an older fake ledger, after backing it up. Tests keep using 2001.
 - The search box is the app's own, because the Mac's built-in one always keeps a wide gap between itself and the buttons beside it.
+- `Ledger.chartTotals` in `Core/Charts.swift` decides what each chart counts. Income less spending equals the change in net worth, apart from opening balances and market change. A test checks that.
+- `ChartSheet` works out where each block of a bar starts and ends, so clicks and drawing use the same numbers. Swift Charts only draws them.
+- For later: revisit the chart colors. Categories without a color take unused standard ones in list order, which starts with two blues, a teal and a green, so they look alike. One idea is an order where neighbors contrast, checked for color blindness. Another is shades of the parent's color inside a category. Colors you chose should stay.
 - For later: moving money from one category to another in one step.
 - The sidebar is laid out by `SidebarLayout`, not the Mac's split view, which floats it in a panel with a gap around it. The register no longer runs under it in the app, but one of its tests still covers that.
 - The sidebar's list has its own highlight turned off, so the theme's shows instead.
